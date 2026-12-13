@@ -178,7 +178,17 @@ export function buildTheater(scene: THREE.Scene, registry: WorldRegistry): THREE
   markStatic(orchEastApron);
   group.add(orchEastApron);
 
-  // North Approach Path (x = -4..+6, z = 105..122.2) connecting cleanly from South Spur
+  const orchEastSub = new THREE.Mesh(
+    new THREE.BoxGeometry(15.6, 5.1, 26.0),
+    mats.weatheredLimestone
+  );
+  orchEastSub.position.set(-4.2, 11.05, CZ);
+  orchEastSub.castShadow = true;
+  orchEastSub.receiveShadow = true;
+  markStatic(orchEastSub);
+  group.add(orchEastSub);
+
+  // North Approach Path (x = -4..+6, z = 105..122.2) + deep ashlar retaining substructure down to y = 8.5
   const northApproach = new THREE.Mesh(
     new THREE.BoxGeometry(10.0, 0.45, 17.5),
     mats.romanPaving
@@ -187,6 +197,16 @@ export function buildTheater(scene: THREE.Scene, registry: WorldRegistry): THREE
   northApproach.receiveShadow = true;
   markStatic(northApproach);
   group.add(northApproach);
+
+  const northApproachSub = new THREE.Mesh(
+    new THREE.BoxGeometry(10.0, 5.1, 17.5),
+    mats.weatheredLimestone
+  );
+  northApproachSub.position.set(1.0, 11.05, 113.5);
+  northApproachSub.castShadow = true;
+  northApproachSub.receiveShadow = true;
+  markStatic(northApproachSub);
+  group.add(northApproachSub);
 
   // Decorative Orchestra Radial Marble Inlay Bands (staggered heights -> zero z-fighting)
   const centerMedallion = new THREE.Mesh(
@@ -534,12 +554,12 @@ export function buildTheater(scene: THREE.Scene, registry: WorldRegistry): THREE
   markStatic(summaSub);
   group.add(summaSub);
 
-  // North & South Analemma Retaining Walls closing the cavea ends along x = -12
+  // North & South Analemma Retaining Walls closing the cavea ends along x = -12 (grounded to y = 11.0)
   [-1, 1].forEach((side) => {
     const analemmaShape = new THREE.Shape();
-    analemmaShape.moveTo(11.8, -0.5);
-    analemmaShape.lineTo(42.4, -0.5);
-    analemmaShape.lineTo(42.4, 21.8);
+    analemmaShape.moveTo(11.8, -3.0);
+    analemmaShape.lineTo(42.7, -3.0);
+    analemmaShape.lineTo(42.7, 21.8);
     analemmaShape.lineTo(39.8, 16.8);
     analemmaShape.lineTo(25.5, 7.6);
     analemmaShape.lineTo(11.8, 1.2);
@@ -561,9 +581,58 @@ export function buildTheater(scene: THREE.Scene, registry: WorldRegistry): THREE
   });
 
   // =========================================================================
-  // 5. CROWNING IONIC PORTICO & VELARIUM MASTS (r = 40.5m, y = 30.6)
+  // 5. CROWNING IONIC PORTICO, EXTERIOR ASHLAR DRUM WALL & VELARIUM MASTS
   // =========================================================================
   const rimY = 30.6;
+  const drumBottomY = 11.0;
+
+  // Full ground-reaching semicircular exterior ashlar drum wall (r = 41.7..42.9, y = 11.0..30.6)
+  const outerDrumGeo = createWestSemiRing(
+    [
+      new THREE.Vector2(42.9, drumBottomY),
+      new THREE.Vector2(42.9, rimY),
+      new THREE.Vector2(42.76, rimY),
+      new THREE.Vector2(42.76, 28.62),
+      new THREE.Vector2(41.7, 28.62),
+      new THREE.Vector2(41.7, drumBottomY),
+      new THREE.Vector2(42.9, drumBottomY),
+    ],
+    64
+  );
+  const outerDrum = new THREE.Mesh(outerDrumGeo, mats.limestone);
+  outerDrum.position.set(CX, 0, CZ);
+  outerDrum.castShadow = true;
+  outerDrum.receiveShadow = true;
+  markStatic(outerDrum);
+  group.add(outerDrum);
+
+  // 17 radial exterior vertical buttress pilasters around the entire semicircular perimeter
+  const buttressCount = 17;
+  const buttressH = rimY - drumBottomY;
+  const buttressGeo = new THREE.BoxGeometry(1.15, buttressH, 0.95);
+  const buttressInst = new THREE.InstancedMesh(
+    buttressGeo,
+    mats.weatheredLimestone,
+    buttressCount
+  );
+  for (let i = 0; i < buttressCount; i++) {
+    const theta = Math.PI * 0.5 + (i / (buttressCount - 1)) * Math.PI;
+    dummy.position.set(
+      CX + Math.cos(theta) * 43.0,
+      drumBottomY + buttressH * 0.5,
+      CZ + Math.sin(theta) * 43.0
+    );
+    dummy.rotation.set(0, -theta, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    buttressInst.setMatrixAt(i, dummy.matrix);
+  }
+  buttressInst.instanceMatrix.needsUpdate = true;
+  buttressInst.computeBoundingSphere();
+  buttressInst.castShadow = true;
+  buttressInst.receiveShadow = true;
+  group.add(buttressInst);
+
   const porticoDeckGeo = createWestSemiRing(
     [
       new THREE.Vector2(42.7, 28.6),
@@ -740,12 +809,13 @@ export function buildTheater(scene: THREE.Scene, registry: WorldRegistry): THREE
   const stageY = 15.4;
   const stageH = stageY - ORCH_Y; // 1.4m
 
-  // Elevated Marble Pulpitum Stage Platform (x = +3.5..+9.7, z = 117.5..152.5)
+  // Elevated Marble Pulpitum Stage Platform (x = +3.5..+9.7, z = 117.5..152.5, deepened to y = 8.5)
+  const pulpitumBaseH = stageY - 0.05 - 8.5;
   const pulpitumBase = new THREE.Mesh(
-    new THREE.BoxGeometry(6.3, stageH + 0.4, 35.0),
+    new THREE.BoxGeometry(6.3, pulpitumBaseH, 35.0),
     mats.limestone
   );
-  pulpitumBase.position.set(6.65, ORCH_Y + (stageH - 0.4) * 0.5, CZ);
+  pulpitumBase.position.set(6.65, 8.5 + pulpitumBaseH * 0.5, CZ);
   pulpitumBase.castShadow = true;
   pulpitumBase.receiveShadow = true;
   markStatic(pulpitumBase);
@@ -867,7 +937,19 @@ export function buildTheater(scene: THREE.Scene, registry: WorldRegistry): THREE
     group.add(block);
   });
 
-  // Versurae Side Wing Walls enclosing North (z = 116.5) & South (z = 153.5) ends of stage
+  // Scaenae Frons Ashlar Retaining Foundation Wall down to y = 8.5
+  const scaenaSubH = ORCH_Y + 0.05 - 8.5;
+  const scaenaSub = new THREE.Mesh(
+    new THREE.BoxGeometry(1.85, scaenaSubH, 38.8),
+    mats.weatheredLimestone
+  );
+  scaenaSub.position.set(scaenaWallX, 8.5 + scaenaSubH * 0.5, CZ);
+  scaenaSub.castShadow = true;
+  scaenaSub.receiveShadow = true;
+  markStatic(scaenaSub);
+  group.add(scaenaSub);
+
+  // Versurae Side Wing Walls enclosing North (z = 116.5) & South (z = 153.5) ends of stage (deepened to y = 8.5)
   [-1, 1].forEach((side) => {
     const versura = new THREE.Mesh(
       new THREE.BoxGeometry(8.0, scaenaWallH - 0.8, 1.5),
@@ -878,6 +960,16 @@ export function buildTheater(scene: THREE.Scene, registry: WorldRegistry): THREE
     versura.receiveShadow = true;
     markStatic(versura);
     group.add(versura);
+
+    const versuraSub = new THREE.Mesh(
+      new THREE.BoxGeometry(8.2, scaenaSubH, 2.3),
+      mats.weatheredLimestone
+    );
+    versuraSub.position.set(7.5, 8.5 + scaenaSubH * 0.5, CZ + side * 18.6);
+    versuraSub.castShadow = true;
+    versuraSub.receiveShadow = true;
+    markStatic(versuraSub);
+    group.add(versuraSub);
   });
 
   // Lower-Tier Corinthian Columns (Story 1: y = 15.9..19.9) on projecting Marble Plinths
@@ -1112,21 +1204,21 @@ export function buildTheater(scene: THREE.Scene, registry: WorldRegistry): THREE
     },
   });
 
-  // Colliders: Scaenae Frons backing wall & Versurae side wings
-  registry.addBoxCollider(9.7, 11.6, ORCH_Y, ORCH_Y + scaenaWallH, 116.0, 154.0);
-  registry.addBoxCollider(3.5, 11.6, ORCH_Y, ORCH_Y + scaenaWallH, 115.6, 117.4);
-  registry.addBoxCollider(3.5, 11.6, ORCH_Y, ORCH_Y + scaenaWallH, 152.6, 154.4);
+  // Colliders: Scaenae Frons backing wall & Versurae side wings (down to valley foundation y = 8.5)
+  registry.addBoxCollider(9.7, 11.6, 8.5, ORCH_Y + scaenaWallH, 116.0, 154.0);
+  registry.addBoxCollider(3.5, 11.6, 8.5, ORCH_Y + scaenaWallH, 115.6, 117.4);
+  registry.addBoxCollider(3.5, 11.6, 8.5, ORCH_Y + scaenaWallH, 152.6, 154.4);
 
   // Pulpitum Front Retaining Wall Colliders (leaving North & South stage staircases open!)
-  registry.addBoxCollider(3.2, 3.8, ORCH_Y, stageY, 117.5, 121.7);
-  registry.addBoxCollider(3.2, 3.8, ORCH_Y, stageY, 125.3, 144.7);
-  registry.addBoxCollider(3.2, 3.8, ORCH_Y, stageY, 148.3, 152.5);
+  registry.addBoxCollider(3.2, 3.8, 8.5, stageY, 117.5, 121.7);
+  registry.addBoxCollider(3.2, 3.8, 8.5, stageY, 125.3, 144.7);
+  registry.addBoxCollider(3.2, 3.8, 8.5, stageY, 148.3, 152.5);
 
   // Analemma Side Retaining Walls (x = -12)
-  registry.addBoxCollider(-12.9, -11.2, ORCH_Y, 36.0, 92.6, 122.9);
-  registry.addBoxCollider(-12.9, -11.2, ORCH_Y, 36.0, 147.1, 177.4);
+  registry.addBoxCollider(-12.9, -11.2, 11.0, 36.0, 92.6, 122.9);
+  registry.addBoxCollider(-12.9, -11.2, 11.0, 36.0, 147.1, 177.4);
 
-  // Upper Portico Rear Enclosure Wall Colliders (continuous overlapping cylinders around r = 42.65m)
+  // Upper Portico Rear Enclosure & Exterior Drum Wall Colliders (r = 42.65m, y = 11.0..35.8)
   const outerColSegs = 84;
   for (let i = 0; i <= outerColSegs; i++) {
     const a = Math.PI * 0.5 + (i / outerColSegs) * Math.PI;
@@ -1134,7 +1226,7 @@ export function buildTheater(scene: THREE.Scene, registry: WorldRegistry): THREE
       CX + Math.cos(a) * 42.65,
       CZ + Math.sin(a) * 42.65,
       0.95,
-      rimY,
+      11.0,
       rimY + 5.2
     );
   }

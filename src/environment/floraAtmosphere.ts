@@ -845,14 +845,14 @@ export function buildFloraAndAtmosphere(
   const cDusk = new THREE.Color(0xff7742);
   const cMoon = new THREE.Color(0x7c98cf);
 
-  const cSkyDay = new THREE.Color(0x95c5ee);
-  const cSkyGold = new THREE.Color(0xdba77a);
+  const cSkyDay = new THREE.Color(0x7eaed8);
+  const cSkyGold = new THREE.Color(0xc2946d);
   const cSkyNight = new THREE.Color(0x16223a);
-  const cGndDay = new THREE.Color(0x887458);
-  const cGndGold = new THREE.Color(0x745c44);
+  const cGndDay = new THREE.Color(0x6f5d46);
+  const cGndGold = new THREE.Color(0x5c4936);
   const cGndNight = new THREE.Color(0x131722);
-  const cFogNoon = new THREE.Color(0xcbdcf0);
-  const cFogGold = new THREE.Color(0xdcb98f);
+  const cFogNoon = new THREE.Color(0xa9bfd4);
+  const cFogGold = new THREE.Color(0xbfa07d);
   const cFogDusk = new THREE.Color(0x4b3f5e);
   const cFogNight = new THREE.Color(0x0c1324);
 
@@ -907,14 +907,14 @@ export function buildFloraAndAtmosphere(
     // Physical Sky uniforms
     const skyU = sky.material.uniforms;
     (skyU.sunPosition.value as THREE.Vector3).copy(sunDirection);
-    skyU.turbidity.value = 2.4 + goldenFactor * 3.1 + twilightFactor * 4.5;
-    skyU.rayleigh.value = 1.15 + goldenFactor * 1.25 + twilightFactor * 1.6;
-    skyU.mieCoefficient.value = 0.004 + goldenFactor * 0.0045 + twilightFactor * 0.005;
-    skyU.mieDirectionalG.value = 0.8 + goldenFactor * 0.06;
+    skyU.turbidity.value = 2.0 + goldenFactor * 1.8 + twilightFactor * 2.4;
+    skyU.rayleigh.value = 0.95 + goldenFactor * 0.75 + twilightFactor * 1.1;
+    skyU.mieCoefficient.value = 0.0016 + goldenFactor * 0.0014 + twilightFactor * 0.002;
+    skyU.mieDirectionalG.value = 0.72 + goldenFactor * 0.04;
     skyU.cloudCoverage.value = 0.28 - nightFactor * 0.14;
     skyU.cloudDensity.value = 0.34;
     skyU.cloudElevation.value = 0.55;
-    skyU.showSunDisc.value = sunElevation > -0.04 ? 1 : 0;
+    skyU.showSunDisc.value = 0;
 
     // Sun Color & DirectionalLight
     if (sunElevation > 0.02) {
@@ -924,9 +924,9 @@ export function buildFloraAndAtmosphere(
         sunColor.copy(cDusk).lerp(cGold, smoothstep(0.02, 0.22, sunElevation)).lerp(cNoon, smoothstep(0.32, 0.78, sunElevation));
       }
       sunLight.color.copy(sunColor);
-      sunLight.intensity = 0.35 + smoothstep(0.0, 0.36, sunElevation) * 1.65 + smoothstep(0.36, 1.1, sunElevation) * 0.75;
+      sunLight.intensity = 0.28 + smoothstep(0.0, 0.4, sunElevation) * 0.95 + smoothstep(0.4, 1.1, sunElevation) * 0.32;
       sunLight.position.copy(sunTarget).addScaledVector(sunDirection, 240);
-      sunLight.shadow.intensity = 0.72 + dayFactor * 0.18;
+      sunLight.shadow.intensity = 0.78 + dayFactor * 0.14;
     } else {
       // Smooth moonlight transition below horizon
       const duskBlend = smoothstep(-0.12, 0.02, sunElevation);
@@ -942,7 +942,7 @@ export function buildFloraAndAtmosphere(
     tmpGndCol.copy(cGndNight).lerp(cGndGold, goldenFactor * 0.7 + twilightFactor * 0.4).lerp(cGndDay, dayFactor);
     hemiLight.color.copy(tmpSkyCol);
     hemiLight.groundColor.copy(tmpGndCol);
-    hemiLight.intensity = 0.24 + dayFactor * 0.48;
+    hemiLight.intensity = 0.18 + dayFactor * 0.28;
 
     // Horizon Fog
     tmpFogCol
@@ -951,14 +951,14 @@ export function buildFloraAndAtmosphere(
       .lerp(cFogGold, goldenFactor * 0.9)
       .lerp(cFogNoon, smoothstep(0.38, 0.9, sunElevation));
     fog.color.copy(tmpFogCol);
-    fog.density = 0.00108 + goldenFactor * 0.00032 + nightFactor * 0.00065;
+    fog.density = 0.00058 + goldenFactor * 0.0002 + nightFactor * 0.00045;
 
     // Stars & Dust Motes
     starfield.material.uniforms.uOpacity.value = smoothstep(0.08, -0.1, sunElevation);
-    dustMotes.material.uniforms.uOpacity.value = Math.max(0.06, 0.25 + goldenFactor * 0.38 - nightFactor * 0.22);
+    dustMotes.material.uniforms.uOpacity.value = Math.max(0.04, 0.08 + goldenFactor * 0.10 - nightFactor * 0.06);
 
     // IBL Intensity
-    scene.environmentIntensity = 0.12 + dayFactor * 0.32;
+    scene.environmentIntensity = 0.06 + dayFactor * 0.11;
     if (bakeEnv) {
       refreshPMREM(true);
     }

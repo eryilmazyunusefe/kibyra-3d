@@ -126,14 +126,14 @@ export function buildOdeion(scene: THREE.Scene, registry: WorldRegistry): THREE.
   // =========================================================================
   // 1. STYLOBATE PLATFORM, ORCHESTRA PAVING & STEPPED APPROACH STAIRCASE
   // =========================================================================
-  // Raised semicircular outer foundation ring (under drum and seating perimeter)
+  // Deepened semicircular outer foundation ring (under drum and seating perimeter)
   const drumBaseGeo = createWestSemiRing(
     [
-      new THREE.Vector2(25.5, FLOOR_Y - 0.6),
+      new THREE.Vector2(25.5, FLOOR_Y - 3.5),
       new THREE.Vector2(25.5, FLOOR_Y + 0.03),
       new THREE.Vector2(23.2, FLOOR_Y + 0.03),
-      new THREE.Vector2(23.2, FLOOR_Y - 0.6),
-      new THREE.Vector2(25.5, FLOOR_Y - 0.6),
+      new THREE.Vector2(23.2, FLOOR_Y - 3.5),
+      new THREE.Vector2(25.5, FLOOR_Y - 3.5),
     ],
     48
   );
@@ -144,12 +144,12 @@ export function buildOdeion(scene: THREE.Scene, registry: WorldRegistry): THREE.
   markStatic(drumBaseMesh);
   group.add(drumBaseMesh);
 
-  // Portico stylobate platform (x = -12.0..-6.2, z = 53.5..82.5, y = 14.45..15.03)
+  // Portico stylobate platform (x = -12.0..-6.2, z = 53.5..82.5, y = FLOOR_Y-3.2..FLOOR_Y+0.03)
   const porticoStylobate = new THREE.Mesh(
-    new THREE.BoxGeometry(6.0, 0.58, 29.2),
+    new THREE.BoxGeometry(6.0, 3.23, 29.2),
     mats.limestone
   );
-  porticoStylobate.position.set(-9.1, FLOOR_Y - 0.26, CZ);
+  porticoStylobate.position.set(-9.1, FLOOR_Y - 1.585, CZ);
   porticoStylobate.receiveShadow = true;
   porticoStylobate.castShadow = true;
   markStatic(porticoStylobate);
@@ -165,13 +165,13 @@ export function buildOdeion(scene: THREE.Scene, registry: WorldRegistry): THREE.
   markStatic(porticoPaving);
   group.add(porticoPaving);
 
-  // Wing stylobate bases (North & South flanks x = -22.2..-11.6)
+  // Wing stylobate bases (North & South flanks x = -22.2..-11.6, deepened to FLOOR_Y-3.2)
   [-1, 1].forEach((side) => {
     const wingBase = new THREE.Mesh(
-      new THREE.BoxGeometry(11.4, 0.65, 16.5),
+      new THREE.BoxGeometry(11.4, 3.23, 16.5),
       mats.weatheredLimestone
     );
-    wingBase.position.set(-16.9, FLOOR_Y - 0.29, CZ + side * 16.8);
+    wingBase.position.set(-16.9, FLOOR_Y - 1.585, CZ + side * 16.8);
     wingBase.receiveShadow = true;
     markStatic(wingBase);
     group.add(wingBase);
@@ -195,6 +195,27 @@ export function buildOdeion(scene: THREE.Scene, registry: WorldRegistry): THREE.
   orchEastFloor.receiveShadow = true;
   markStatic(orchEastFloor);
   group.add(orchEastFloor);
+
+  // Wide paved limestone East Forecourt (x = -4.2..+2.2, z = 54..82, thickness 2.4m, top y = 14.96)
+  const forecourtBase = new THREE.Mesh(
+    new THREE.BoxGeometry(6.4, 2.32, 28.0),
+    mats.limestone
+  );
+  forecourtBase.position.set(-1.0, 14.96 - 0.08 - 1.16, CZ);
+  forecourtBase.receiveShadow = true;
+  forecourtBase.castShadow = true;
+  markStatic(forecourtBase);
+  group.add(forecourtBase);
+
+  const forecourtPaving = new THREE.Mesh(
+    new THREE.BoxGeometry(6.4, 0.08, 28.0),
+    mats.romanPaving
+  );
+  forecourtPaving.position.set(-1.0, 14.96 - 0.04, CZ);
+  forecourtPaving.receiveShadow = true;
+  markStatic(forecourtPaving);
+  group.add(forecourtPaving);
+  registry.addFlatWalkable(-4.2, 2.2, 54, 82, 14.98, 2);
 
   // Stepped approach staircase on East plaza (x = -1.5 up to x = -7.2, width 18m)
   createTerracedStaircase(group, registry, {
@@ -880,8 +901,8 @@ export function buildOdeion(scene: THREE.Scene, registry: WorldRegistry): THREE.
 
   // Subtle warm acoustic oculus SpotLight & fill PointLight onto the Medusa Mosaic
   const oculusSpot = new THREE.SpotLight(
-    0xffe8c2,
-    280,
+    0xffe4b8,
+    90,
     30,
     Math.PI * 0.25,
     0.72,
@@ -893,7 +914,7 @@ export function buildOdeion(scene: THREE.Scene, registry: WorldRegistry): THREE.
   group.add(oculusSpot.target);
   group.add(oculusSpot);
 
-  const orchestraFill = new THREE.PointLight(0xffdfb0, 48, 22, 2);
+  const orchestraFill = new THREE.PointLight(0xffdfb0, 16, 22, 2);
   orchestraFill.position.set(CX + 1.5, FLOOR_Y + 4.8, CZ);
   group.add(orchestraFill);
 

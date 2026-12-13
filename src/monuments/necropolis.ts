@@ -60,72 +60,6 @@ function getRomanInscriptionMaterial(): THREE.MeshStandardMaterial {
   return cachedInscriptionMat;
 }
 
-function buildSacredRoadPaving(
-  group: THREE.Group,
-  mats: MaterialLibrary,
-  registry: WorldRegistry
-): void {
-  const xMin = 96;
-  const xMax = 160;
-  const zMin = 4.2;
-  const zMax = 15.8;
-  const len = xMax - xMin;
-  const wid = zMax - zMin;
-  const cx = (xMin + xMax) * 0.5;
-  const cz = (zMin + zMax) * 0.5;
-
-  const roadGeo = new THREE.PlaneGeometry(len, wid, 40, 8);
-  roadGeo.rotateX(-Math.PI / 2);
-  const pos = roadGeo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    const wx = cx + pos.getX(i);
-    const wz = cz + pos.getZ(i);
-    pos.setY(i, getTerrainHeight(wx, wz) + 0.045);
-  }
-  roadGeo.computeVertexNormals();
-
-  const roadMesh = new THREE.Mesh(roadGeo, mats.romanPaving);
-  roadMesh.position.set(cx, 0, cz);
-  roadMesh.receiveShadow = true;
-  roadMesh.matrixAutoUpdate = false;
-  roadMesh.updateMatrix();
-  group.add(roadMesh);
-
-  // Limestone kerbstones flanking both sides of the Sacred Road
-  const kerbPerSide = 26;
-  const kerbGeo = new THREE.BoxGeometry(2.38, 0.36, 0.45);
-  const kerbInst = new THREE.InstancedMesh(kerbGeo, mats.weatheredLimestone, kerbPerSide * 2);
-  const dummy = new THREE.Object3D();
-  let idx = 0;
-
-  for (const kz of [zMin - 0.2, zMax + 0.2]) {
-    for (let i = 0; i < kerbPerSide; i++) {
-      const kx = xMin + (i + 0.5) * (len / kerbPerSide);
-      const ky = getTerrainHeight(kx, kz);
-      const nextY = getTerrainHeight(kx + 1.0, kz);
-      const slopePitch = Math.atan2(nextY - ky, 1.0);
-      dummy.position.set(kx, ky + 0.14, kz);
-      dummy.rotation.set(0, 0, slopePitch);
-      dummy.updateMatrix();
-      kerbInst.setMatrixAt(idx++, dummy.matrix);
-    }
-  }
-  kerbInst.castShadow = true;
-  kerbInst.receiveShadow = true;
-  kerbInst.instanceMatrix.needsUpdate = true;
-  kerbInst.computeBoundingSphere();
-  group.add(kerbInst);
-
-  registry.addWalkable({
-    minX: xMin,
-    maxX: xMax,
-    minZ: zMin,
-    maxZ: zMax,
-    priority: 2,
-    getHeight: (px, pz) => getTerrainHeight(px, pz) + 0.05,
-  });
-}
-
 function buildTriumphalArch(
   group: THREE.Group,
   mats: MaterialLibrary,
@@ -172,10 +106,10 @@ function buildTriumphalArch(
   pierLocalX.forEach((lx, i) => {
     const pw = pierWidths[i];
     const foot = new THREE.Mesh(
-      new THREE.BoxGeometry(pw + 0.35, 0.9, 4.1),
+      new THREE.BoxGeometry(pw + 0.35, 2.8, 4.1),
       mats.weatheredLimestone
     );
-    foot.position.set(lx, -0.25, 0);
+    foot.position.set(lx, -1.2, 0);
     foot.receiveShadow = true;
     archGroup.add(foot);
 
@@ -362,9 +296,9 @@ function buildHeroon(
   const podiumH = 1.65;
   const podiumTopY = baseY + podiumH;
 
-  // 3-stepped limestone crepidoma podium (sunk 0.6m into ground)
-  const step1 = new THREE.Mesh(new THREE.BoxGeometry(11.0, 1.0, 14.2), mats.weatheredLimestone);
-  step1.position.set(hx, baseY - 0.05, hz);
+  // 3-stepped limestone crepidoma podium (deepened 2.6m base sunk deep into slope)
+  const step1 = new THREE.Mesh(new THREE.BoxGeometry(11.0, 2.6, 14.2), mats.weatheredLimestone);
+  step1.position.set(hx, baseY - 0.85, hz);
   const step2 = new THREE.Mesh(new THREE.BoxGeometry(10.3, 0.65, 13.4), mats.weatheredLimestone);
   step2.position.set(hx, baseY + 0.72, hz);
   const step3 = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.62, 12.6), mats.limestone);
@@ -514,9 +448,9 @@ function buildGladiatorMemorialWall(
   const wz = 25;
   const baseY = getTerrainHeight(wx, wz); // ~3.55m
 
-  // Stepped limestone terrace base (18.4m x 4.6m, facing -Z toward Sacred Road)
-  const step1 = new THREE.Mesh(new THREE.BoxGeometry(18.6, 0.9, 4.8), mats.weatheredLimestone);
-  step1.position.set(wx, baseY - 0.05, wz - 0.3);
+  // Stepped limestone terrace base (18.4m x 4.6m, facing -Z toward Sacred Road, deepened 2.4m)
+  const step1 = new THREE.Mesh(new THREE.BoxGeometry(18.6, 2.4, 4.8), mats.weatheredLimestone);
+  step1.position.set(wx, baseY - 0.8, wz - 0.3);
   const step2 = new THREE.Mesh(new THREE.BoxGeometry(17.8, 0.45, 3.8), mats.limestone);
   step2.position.set(wx, baseY + 0.62, wz + 0.05);
   [step1, step2].forEach((m) => {
@@ -606,9 +540,9 @@ function buildVaultedChamberTomb(
   tomb.rotation.y = rotY;
   parent.add(tomb);
 
-  // Level stone terrace plinth sunk into terrain slope
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.2, 6.2), mats.weatheredLimestone);
-  plinth.position.y = -0.35;
+  // Level stone terrace plinth sunk deeply into terrain slope
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(6.4, 2.6, 6.2), mats.weatheredLimestone);
+  plinth.position.y = -1.05;
   plinth.receiveShadow = true;
   plinth.castShadow = true;
   tomb.add(plinth);
@@ -720,7 +654,6 @@ export function buildNecropolis(scene: THREE.Scene, registry: WorldRegistry): TH
   group.name = 'KibyraNecropolis';
   const mats = getMaterialLibrary();
 
-  buildSacredRoadPaving(group, mats, registry);
   buildTriumphalArch(group, mats, registry);
   buildHeroon(group, mats, registry);
   buildGladiatorMemorialWall(group, mats, registry);

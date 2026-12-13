@@ -76,7 +76,7 @@ async function bootstrap(): Promise<void> {
     preserveDrawingBuffer: true,
   });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.94;
+  renderer.toneMappingExposure = 0.84;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -112,9 +112,9 @@ async function bootstrap(): Promise<void> {
   composer.addPass(new RenderPass(scene, camera));
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.14,
-    0.35,
-    0.98
+    0.0,
+    0.32,
+    1.42
   );
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
@@ -322,8 +322,8 @@ async function bootstrap(): Promise<void> {
       registry.updatables[i].update(elapsed, delta, sunElev);
     }
 
-    // Subtle bloom amplification at night for braziers & hypocaust furnace
-    bloomPass.strength = sunElev < 0.1 ? 0.38 : 0.12;
+    // Subtle bloom amplification at night only; zero daytime bloom glare
+    bloomPass.strength = sunElev < 0.08 ? 0.28 : 0.0;
 
     navigation.getPlayerPosition(playerPos);
     audio.update(delta, playerPos, sunElev);

@@ -767,7 +767,7 @@ function buildRomanBath(
       void main() {
         float vertical = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.65, vUv.y);
         float softEdge = sin(vUv.x * 3.14159265);
-        float alpha = vertical * (0.28 + 0.22 * softEdge) * uSunStrength;
+        float alpha = vertical * (0.56 + 0.44 * softEdge) * 0.14 * uSunStrength;
         gl_FragColor = vec4(1.0, 0.91, 0.72, alpha);
       }
     `,
@@ -852,21 +852,131 @@ function buildRomanBath(
   addStaticBox(bath, 10.2, 0.48, 0.38, 92.5, floorY + 0.24, 88.3, mats.limestone);
   registry.addBoxCollider(87.2, 97.9, y0, floorY + 1.2, 74.6, 88.6);
 
-  // East & South outer framing walls of Hypocaust cutaway wing (half-cutaway for bright viewing!)
-  addStaticBox(bath, 0.72, 5.2, 13.6, 97.6, floorY + 2.6, 81.6, mats.romanBrick);
-  registry.addBoxCollider(97.1, 98.2, y0, floorY + 5.4, 74.6, 88.6);
+  // Bronze & dark timber low viewing handrail along West (x=87.45), North (z=74.9), and South (z=88.3) curb
+  const curbTopY = floorY + 0.48;
+  const postParts: THREE.BufferGeometry[] = [];
+  const postFlange = new THREE.CylinderGeometry(0.065, 0.075, 0.04, 8);
+  postFlange.translate(0, 0.02, 0);
+  const postShaft = new THREE.CylinderGeometry(0.032, 0.036, 0.56, 8);
+  postShaft.translate(0, 0.28, 0);
+  const postFinial = new THREE.SphereGeometry(0.046, 8, 6);
+  postFinial.translate(0, 0.57, 0);
+  postParts.push(postFlange.toNonIndexed(), postShaft.toNonIndexed(), postFinial.toNonIndexed());
+  const postGeo = BufferGeometryUtils.mergeGeometries(postParts) ?? postShaft;
 
-  // South-East open entry colonnade along z = 92.0 so players can also enter from outside
+  const railPosts: Array<[number, number]> = [];
+  for (let i = 0; i <= 8; i++) {
+    railPosts.push([87.45, 74.9 + i * (13.4 / 8)]);
+  }
+  for (let i = 1; i <= 6; i++) {
+    const px = 87.45 + i * (9.75 / 6);
+    railPosts.push([px, 74.9]);
+    railPosts.push([px, 88.3]);
+  }
+  const railPostInst = new THREE.InstancedMesh(postGeo, mats.agedBronze, railPosts.length);
+  const hDummy = new THREE.Object3D();
+  railPosts.forEach(([px, pz], idx) => {
+    hDummy.position.set(px, curbTopY, pz);
+    hDummy.rotation.set(0, 0, 0);
+    hDummy.updateMatrix();
+    railPostInst.setMatrixAt(idx, hDummy.matrix);
+  });
+  railPostInst.instanceMatrix.needsUpdate = true;
+  railPostInst.computeBoundingSphere();
+  railPostInst.castShadow = true;
+  railPostInst.receiveShadow = true;
+  bath.add(railPostInst);
+
+  // Timber top handrail & aged bronze mid cross-bar
+  addStaticBox(bath, 0.08, 0.06, 13.48, 87.45, curbTopY + 0.52, 81.6, mats.darkWood);
+  addStaticBox(bath, 9.8, 0.06, 0.08, 92.35, curbTopY + 0.52, 74.9, mats.darkWood);
+  addStaticBox(bath, 9.8, 0.06, 0.08, 92.35, curbTopY + 0.52, 88.3, mats.darkWood);
+
+  addStaticBox(bath, 0.035, 0.035, 13.4, 87.45, curbTopY + 0.27, 81.6, mats.agedBronze);
+  addStaticBox(bath, 9.75, 0.035, 0.035, 92.325, curbTopY + 0.27, 74.9, mats.agedBronze);
+  addStaticBox(bath, 9.75, 0.035, 0.035, 92.325, curbTopY + 0.27, 88.3, mats.agedBronze);
+
+  // South-East open entry colonnade along z = 91.6 crowned by full classical entablature
+  const hypoColH = 4.6;
+  const hypoColTopY = floorY + hypoColH; // 9.64
+  const hypoEntabH = 0.72;
+  const hypoPavilionTopY = hypoColTopY + hypoEntabH; // 10.36
   const hypoSouthCols: ColumnSpec[] = [
     { x: 85.8, y: floorY, z: 91.6 },
     { x: 90.2, y: floorY, z: 91.6 },
     { x: 94.6, y: floorY, z: 91.6 },
     { x: 98.4, y: floorY, z: 91.6 },
   ];
-  placeInstancedColonnade(bath, hypoSouthCols, 'doric', 4.6, 0.26, mats.limestone, registry, true);
-  const hypoRoof = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.25, 7.5), mats.terracotta);
-  hypoRoof.position.set(91.5, floorY + 5.15, 75.8);
-  hypoRoof.rotation.x = 0.08;
+  placeInstancedColonnade(bath, hypoSouthCols, 'doric', hypoColH, 0.26, mats.limestone, registry, true);
+
+  const hypoSouthEntab = createEntablature(14.2, 0.74, hypoEntabH, mats.limestone);
+  hypoSouthEntab.position.set(91.5, hypoColTopY, 91.6);
+  freezeMesh(hypoSouthEntab, bath);
+
+  // Full East outer wall (x = 97.6, z = 71.8..91.8): 3.2m lower masonry (leaving Praefurnium furnace arch open) + upper arched clerestory windows
+  const hypoEastLowerH = 3.2;
+  const hypoEastUpperH = hypoPavilionTopY - (floorY + hypoEastLowerH); // 2.12
+  addStaticBox(bath, 0.72, hypoEastLowerH, 13.1, 97.6, floorY + hypoEastLowerH * 0.5, 78.35, mats.romanBrick);
+  addStaticBox(bath, 0.72, 0.58, 1.8, 97.6, floorY + hypoEastLowerH - 0.29, 85.8, mats.romanBrick);
+  addStaticBox(bath, 0.72, hypoEastLowerH, 5.1, 97.6, floorY + hypoEastLowerH * 0.5, 89.25, mats.romanBrick);
+
+  [73.8, 77.8, 81.8, 85.8, 89.8].forEach((wz) => {
+    const eastWin = createArchwayWall(4.0, hypoEastUpperH, 0.70, 2.4, 1.75, mats.limestone);
+    eastWin.position.set(97.6, floorY + hypoEastLowerH, wz);
+    eastWin.rotation.y = Math.PI * 0.5;
+    freezeMesh(eastWin, bath);
+  });
+  registry.addBoxCollider(97.1, 98.2, y0, floorY + 5.6, 71.8, 91.8);
+
+  // Complete pitched terracotta pavilion roof spanning full Hypocaust wing (x = 84..99.2, z = 71.8..92.2)
+  const hypoRoofZMin = 71.8;
+  const hypoRoofZMax = 92.2;
+  const hypoRoofSpanZ = hypoRoofZMax - hypoRoofZMin; // 20.4
+  const hypoRoofCenterZ = (hypoRoofZMin + hypoRoofZMax) * 0.5; // 82.0
+  const hypoRafterBottomNorthY = 12.96; // Tucks cleanly into 13.44m North/West Bath walls
+  const hypoRafterBottomSouthY = hypoPavilionTopY; // 10.36, rests flush atop South entablature & East wall
+  const hypoSlope = (hypoRafterBottomNorthY - hypoRafterBottomSouthY) / (91.6 - hypoRoofZMin);
+  const hypoPitch = Math.atan(hypoSlope);
+  const hypoRoofSlopeLen = hypoRoofSpanZ / Math.cos(hypoPitch);
+  const hypoRafterCenterAtMidZ =
+    hypoRafterBottomSouthY + (91.6 - hypoRoofCenterZ) * hypoSlope + 0.12 / Math.cos(hypoPitch);
+
+  // East wall sloped masonry rake gable closing the wedge from y=10.36 up to the sloped roof underside
+  const eastRakeShape = new THREE.Shape();
+  eastRakeShape.moveTo(hypoRoofZMin, hypoPavilionTopY);
+  eastRakeShape.lineTo(91.6, hypoPavilionTopY);
+  eastRakeShape.lineTo(91.6, hypoPavilionTopY + 0.22);
+  eastRakeShape.lineTo(hypoRoofZMin, hypoRafterBottomNorthY + 0.22);
+  eastRakeShape.closePath();
+  const eastRakeGeo = new THREE.ExtrudeGeometry(eastRakeShape, { depth: 0.70, bevelEnabled: false });
+  eastRakeGeo.translate(0, 0, -0.35);
+  eastRakeGeo.rotateY(-Math.PI * 0.5);
+  const eastRakeWall = new THREE.Mesh(eastRakeGeo, mats.romanBrick);
+  eastRakeWall.position.set(97.6, 0, 0);
+  eastRakeWall.castShadow = true;
+  eastRakeWall.receiveShadow = true;
+  freezeMesh(eastRakeWall, bath);
+
+  // Exposed dark timber rafters (InstancedMesh) underneath Hypocaust pavilion roof
+  const hypoRafterGeo = new THREE.BoxGeometry(0.18, 0.24, hypoRoofSlopeLen - 0.14);
+  const hypoRafterCount = 10;
+  const hypoRafterInst = new THREE.InstancedMesh(hypoRafterGeo, mats.darkWood, hypoRafterCount);
+  for (let i = 0; i < hypoRafterCount; i++) {
+    hDummy.position.set(85.0 + i * 1.5, hypoRafterCenterAtMidZ, hypoRoofCenterZ);
+    hDummy.rotation.set(hypoPitch, 0, 0);
+    hDummy.updateMatrix();
+    hypoRafterInst.setMatrixAt(i, hDummy.matrix);
+  }
+  hypoRafterInst.instanceMatrix.needsUpdate = true;
+  hypoRafterInst.computeBoundingSphere();
+  hypoRafterInst.castShadow = true;
+  hypoRafterInst.receiveShadow = true;
+  bath.add(hypoRafterInst);
+
+  // Terracotta pavilion roof resting atop rafters, North wall, West Bath wall, East wall, and South entablature
+  const hypoRoof = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.24, hypoRoofSlopeLen), mats.terracotta);
+  hypoRoof.position.set(91.6, hypoRafterCenterAtMidZ + 0.22 / Math.cos(hypoPitch), hypoRoofCenterZ);
+  hypoRoof.rotation.x = hypoPitch;
   hypoRoof.castShadow = true;
   hypoRoof.receiveShadow = true;
   freezeMesh(hypoRoof, bath);
@@ -1136,11 +1246,11 @@ function buildCivicBasilica(
   });
   registry.addBoxCollider(maxX - 0.55, maxX + 0.55, baseY, floorY + southWallH, minZ - 0.3, maxZ + 0.3);
 
-  // West Flanking Walls (x = 0.0, outside apse opening z = -27.2..-16.8)
-  addStaticBox(basilica, 0.84, southWallH, 5.2, minX, floorY + southWallH * 0.5, -29.6, mats.romanBrick);
-  addStaticBox(basilica, 0.84, southWallH, 5.2, minX, floorY + southWallH * 0.5, -14.4, mats.romanBrick);
-  registry.addBoxCollider(minX - 0.55, minX + 0.55, baseY, floorY + southWallH, minZ - 0.3, -27.0);
-  registry.addBoxCollider(minX - 0.55, minX + 0.55, baseY, floorY + southWallH, -17.0, maxZ + 0.3);
+  // West Flanking Walls (x = 0.0, extending cleanly to meet curved apse cylinder)
+  addStaticBox(basilica, 0.84, southWallH, 6.8, minX, floorY + southWallH * 0.5, -28.8, mats.romanBrick);
+  addStaticBox(basilica, 0.84, southWallH, 6.8, minX, floorY + southWallH * 0.5, -15.2, mats.romanBrick);
+  registry.addBoxCollider(minX - 0.55, minX + 0.55, baseY, floorY + southWallH, minZ - 0.3, -25.3);
+  registry.addBoxCollider(minX - 0.55, minX + 0.55, baseY, floorY + southWallH, -18.7, maxZ + 0.3);
 
   buildCornerQuoins(
     basilica,
@@ -1167,14 +1277,14 @@ function buildCivicBasilica(
   }
   placeInstancedColonnade(basilica, colSpecs, 'corinthian', colH, 0.38, mats.marble, registry, true);
 
-  // Longitudinal Nave Entablatures
+  // Longitudinal Nave Entablatures (extended to x = 5.8 to meet West nave clerestory & spandrel wall)
   const naveEntabY = floorY + colH; // 16.35
-  const nNaveEntab = createEntablature(29.8, 0.92, 0.95, mats.limestone);
-  nNaveEntab.position.set(21.1, naveEntabY, -26.8);
+  const nNaveEntab = createEntablature(30.2, 0.92, 0.95, mats.limestone);
+  nNaveEntab.position.set(20.9, naveEntabY, -26.8);
   freezeMesh(nNaveEntab, basilica);
 
-  const sNaveEntab = createEntablature(29.8, 0.92, 0.95, mats.limestone);
-  sNaveEntab.position.set(21.1, naveEntabY, -17.2);
+  const sNaveEntab = createEntablature(30.2, 0.92, 0.95, mats.limestone);
+  sNaveEntab.position.set(20.9, naveEntabY, -17.2);
   freezeMesh(sNaveEntab, basilica);
 
   // Tall Clerestory Arched Upper Walls along Nave (y = 17.3..21.2)
@@ -1190,7 +1300,7 @@ function buildCivicBasilica(
     cS.position.set(cx, clereY, -17.2);
     freezeMesh(cS, basilica);
   }
-  // West & East Nave Clerestory Gable End Walls (x = 5.75 and x = 35.8)
+  // West & East Nave Clerestory Gable End Walls (x = 6.0 and x = 35.8)
   const naveGableW = createPediment(10.4, 0.65, 3.1, mats.limestone, mats.romanBrick);
   naveGableW.rotation.y = Math.PI * 0.5;
   naveGableW.position.set(6.0, clereY + clereH, centerZ);
@@ -1203,6 +1313,116 @@ function buildCivicBasilica(
 
   // Exposed Roman King-Post Timber Roof Trusses over Central Nave
   const trussBaseY = clereY + clereH; // 21.20
+
+  // West Nave Transition (x = 0..6): clean ashlar spandrel wall above apse opening at x = 6.0,
+  // upper clerestory bridging walls (x = 3.55..6.0), and apse triumphal vault collar
+  const spandrelBaseY = floorY + southWallH; // 17.15
+  const spandrelH = trussBaseY - spandrelBaseY; // 4.05
+  addStaticBox(basilica, 0.65, spandrelH, 10.4, 6.0, spandrelBaseY + spandrelH * 0.5, centerZ, mats.limestone);
+  // Classical architrave lintel band along bottom of spandrel wall framing the apse opening
+  addStaticBox(basilica, 0.80, 0.34, 10.6, 6.0, spandrelBaseY + 0.17, centerZ, mats.limestone);
+  // Upper transition side walls linking apse drum (x=3.6) cleanly to nave clerestory (x=5.75..6.0)
+  addStaticBox(basilica, 2.5, spandrelH, 0.62, 4.8, spandrelBaseY + spandrelH * 0.5, -26.8, mats.limestone);
+  addStaticBox(basilica, 2.5, spandrelH, 0.62, 4.8, spandrelBaseY + spandrelH * 0.5, -17.2, mats.limestone);
+
+  // Apse triumphal barrel vault collar bridging x = 3.55..5.95 seamlessly into naveGableW
+  const apseSpringY = floorY + southWallH + 1.6;
+  const apseVaultInner = new THREE.Mesh(
+    new THREE.CylinderGeometry(5.15, 5.15, 2.35, 22, 1, true, 0, Math.PI),
+    brickDouble
+  );
+  apseVaultInner.rotation.z = Math.PI * 0.5;
+  apseVaultInner.position.set(4.72, apseSpringY, centerZ);
+  apseVaultInner.castShadow = true;
+  apseVaultInner.receiveShadow = true;
+  freezeMesh(apseVaultInner, basilica);
+
+  const apseVaultOuter = new THREE.Mesh(
+    new THREE.CylinderGeometry(5.52, 5.52, 2.40, 22, 1, true, 0, Math.PI),
+    mats.terracotta
+  );
+  apseVaultOuter.rotation.z = Math.PI * 0.5;
+  apseVaultOuter.position.set(4.72, apseSpringY, centerZ);
+  apseVaultOuter.castShadow = true;
+  apseVaultOuter.receiveShadow = true;
+  freezeMesh(apseVaultOuter, basilica);
+
+  const collarShape = new THREE.Shape();
+  collarShape.absarc(0, 0, 5.48, 0, Math.PI, false);
+  collarShape.closePath();
+  const collarGeo = new THREE.ExtrudeGeometry(collarShape, { depth: 0.30, bevelEnabled: false, curveSegments: 22 });
+  collarGeo.translate(0, 0, -0.15);
+  collarGeo.rotateY(Math.PI * 0.5);
+  const collarLunette = new THREE.Mesh(collarGeo, mats.limestone);
+  collarLunette.position.set(5.76, apseSpringY, centerZ);
+  collarLunette.castShadow = true;
+  collarLunette.receiveShadow = true;
+  freezeMesh(collarLunette, basilica);
+
+  // Seal exterior corner pockets between West flanking walls (x=0..3.6), aisle roofs, and curved apse wall
+  [-1, 1].forEach((side) => {
+    const pocketShape = new THREE.Shape();
+    pocketShape.moveTo(-0.2, -(centerZ + side * 5.0));
+    pocketShape.lineTo(3.6, -(centerZ + side * 5.05));
+    const endAng = side < 0 ? Math.PI + Math.acos(3.8 / 5.05) : Math.PI - Math.acos(3.8 / 5.05);
+    const startAng = side < 0 ? Math.PI * 1.5 : Math.PI * 0.5;
+    for (let s = 1; s <= 8; s++) {
+      const a = startAng + (endAng - startAng) * (s / 8);
+      const px = 3.6 + Math.cos(a) * 5.05;
+      const pz = centerZ + Math.sin(a) * 5.05;
+      pocketShape.lineTo(px, -pz);
+    }
+    pocketShape.closePath();
+
+    const pocketWallGeo = new THREE.ExtrudeGeometry(pocketShape, { depth: 0.96, bevelEnabled: false });
+    pocketWallGeo.rotateX(-Math.PI * 0.5);
+    const pocketWall = new THREE.Mesh(pocketWallGeo, mats.romanBrick);
+    pocketWall.position.set(0, spandrelBaseY, 0);
+    pocketWall.castShadow = true;
+    pocketWall.receiveShadow = true;
+    freezeMesh(pocketWall, basilica);
+
+    const pocketRoofGeo = new THREE.ExtrudeGeometry(pocketShape, { depth: 0.24, bevelEnabled: false });
+    pocketRoofGeo.rotateX(-Math.PI * 0.5);
+    const pocketRoof = new THREE.Mesh(pocketRoofGeo, mats.terracotta);
+    pocketRoof.position.set(0, spandrelBaseY + 0.91, 0);
+    pocketRoof.castShadow = true;
+    pocketRoof.receiveShadow = true;
+    freezeMesh(pocketRoof, basilica);
+  });
+
+  // Aisle end triangular gable wedges closing x=0 and x=36 under North & South aisle roofs
+  const nWedgeShape = new THREE.Shape();
+  nWedgeShape.moveTo(-31.8, spandrelBaseY);
+  nWedgeShape.lineTo(-26.8, spandrelBaseY);
+  nWedgeShape.lineTo(-26.8, spandrelBaseY + 0.89);
+  nWedgeShape.closePath();
+  const nWedgeGeo = new THREE.ExtrudeGeometry(nWedgeShape, { depth: 0.80, bevelEnabled: false });
+  nWedgeGeo.translate(0, 0, -0.40);
+  nWedgeGeo.rotateY(-Math.PI * 0.5);
+
+  const sWedgeShape = new THREE.Shape();
+  sWedgeShape.moveTo(-17.2, spandrelBaseY);
+  sWedgeShape.lineTo(-12.2, spandrelBaseY);
+  sWedgeShape.lineTo(-17.2, spandrelBaseY + 0.87);
+  sWedgeShape.closePath();
+  const sWedgeGeo = new THREE.ExtrudeGeometry(sWedgeShape, { depth: 0.80, bevelEnabled: false });
+  sWedgeGeo.translate(0, 0, -0.40);
+  sWedgeGeo.rotateY(-Math.PI * 0.5);
+
+  [minX, maxX].forEach((wx) => {
+    const nWedge = new THREE.Mesh(nWedgeGeo, mats.romanBrick);
+    nWedge.position.set(wx, 0, 0);
+    nWedge.castShadow = true;
+    nWedge.receiveShadow = true;
+    freezeMesh(nWedge, basilica);
+
+    const sWedge = new THREE.Mesh(sWedgeGeo, mats.romanBrick);
+    sWedge.position.set(wx, 0, 0);
+    sWedge.castShadow = true;
+    sWedge.receiveShadow = true;
+    freezeMesh(sWedge, basilica);
+  });
   const ridgeRise = 3.05;
   const naveSpan = 9.6;
   const rafterLen = Math.hypot(naveSpan * 0.5 + 0.4, ridgeRise);
@@ -1261,7 +1481,7 @@ function buildCivicBasilica(
   // Ridge cap beam
   addStaticBox(basilica, 30.8, 0.28, 0.48, 21.0, trussBaseY + ridgeRise + 0.24, centerZ, mats.limestone);
 
-  // North Side Aisle Sloped Terracotta Roof (z = -32..-26.8)
+  // North Side Aisle Sloped Terracotta Roof (full 36.4m: x = -0.2..36.2, z = -32.2..-26.6)
   const northAisleRoof = new THREE.Mesh(new THREE.BoxGeometry(36.4, 0.24, 5.8), mats.terracotta);
   northAisleRoof.position.set(centerX, floorY + southWallH + 0.52, -29.4);
   northAisleRoof.rotation.x = -0.18;
@@ -1269,7 +1489,7 @@ function buildCivicBasilica(
   northAisleRoof.receiveShadow = true;
   freezeMesh(northAisleRoof, basilica);
 
-  // South Side Aisle: open timber rafters + partial terracotta end bays leaving central bays sunlit!
+  // South Side Aisle: timber rafters + full continuous 36.4m terracotta roof matching northAisleRoof
   const sideRafterGeo = new THREE.BoxGeometry(0.22, 0.26, 5.6);
   const sideRafterInst = new THREE.InstancedMesh(sideRafterGeo, mats.darkWood, 10);
   for (let i = 0; i < 10; i++) {
@@ -1283,20 +1503,12 @@ function buildCivicBasilica(
   sideRafterInst.castShadow = true;
   basilica.add(sideRafterInst);
 
-  // Partial terracotta roofs at West & East ends of South aisle (central x=11..25 left open to sky)
-  const sRoofW = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.24, 5.8), mats.terracotta);
-  sRoofW.position.set(5.5, floorY + southWallH + 0.55, -14.6);
-  sRoofW.rotation.x = 0.16;
-  sRoofW.castShadow = true;
-  sRoofW.receiveShadow = true;
-  freezeMesh(sRoofW, basilica);
-
-  const sRoofE = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.24, 5.8), mats.terracotta);
-  sRoofE.position.set(30.5, floorY + southWallH + 0.55, -14.6);
-  sRoofE.rotation.x = 0.16;
-  sRoofE.castShadow = true;
-  sRoofE.receiveShadow = true;
-  freezeMesh(sRoofE, basilica);
+  const southAisleRoof = new THREE.Mesh(new THREE.BoxGeometry(36.4, 0.24, 5.8), mats.terracotta);
+  southAisleRoof.position.set(centerX, floorY + southWallH + 0.55, -14.6);
+  southAisleRoof.rotation.x = 0.16;
+  southAisleRoof.castShadow = true;
+  southAisleRoof.receiveShadow = true;
+  freezeMesh(southAisleRoof, basilica);
 
   // Interior nave bronze braziers
   [

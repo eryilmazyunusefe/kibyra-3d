@@ -51,17 +51,17 @@ export function getMaterialLibrary(): MaterialLibrary {
       bumpMap: limestoneTex.bump,
       bumpScale: 0.08,
       roughnessMap: limestoneTex.roughness,
-      roughness: 0.86,
+      roughness: 0.9,
       metalness: 0.02,
-      color: 0xf4ead8,
+      color: 0xdccab0,
     }),
     weatheredLimestone: new THREE.MeshStandardMaterial({
       map: limestoneTex.albedo,
       bumpMap: limestoneTex.bump,
       bumpScale: 0.12,
-      roughness: 0.92,
+      roughness: 0.94,
       metalness: 0.02,
-      color: 0xcab99f,
+      color: 0xbba688,
     }),
     darkStone: new THREE.MeshStandardMaterial({
       map: limestoneTex.albedo,
@@ -75,17 +75,17 @@ export function getMaterialLibrary(): MaterialLibrary {
       map: marbleTex.albedo,
       bumpMap: marbleTex.bump,
       bumpScale: 0.03,
-      roughness: 0.45,
-      metalness: 0.04,
-      color: 0xf7f1e6,
+      roughness: 0.56,
+      metalness: 0.03,
+      color: 0xe2d7c5,
     }),
     polishedMarble: new THREE.MeshStandardMaterial({
       map: marbleTex.albedo,
       bumpMap: marbleTex.bump,
       bumpScale: 0.015,
-      roughness: 0.22,
-      metalness: 0.06,
-      color: 0xfaf5ec,
+      roughness: 0.34,
+      metalness: 0.04,
+      color: 0xe7ddcc,
     }),
     porphyryMarble: new THREE.MeshStandardMaterial({
       map: marbleTex.albedo,
@@ -123,9 +123,9 @@ export function getMaterialLibrary(): MaterialLibrary {
       map: pavingTex.albedo,
       bumpMap: pavingTex.bump,
       bumpScale: 0.1,
-      roughness: 0.82,
-      metalness: 0.03,
-      color: 0xd8cab3,
+      roughness: 0.88,
+      metalness: 0.02,
+      color: 0xc5b49b,
     }),
     arenaSand: new THREE.MeshStandardMaterial({
       map: sandTex.albedo,
@@ -133,7 +133,7 @@ export function getMaterialLibrary(): MaterialLibrary {
       bumpScale: 0.06,
       roughness: 0.96,
       metalness: 0.0,
-      color: 0xe6cfa8,
+      color: 0xd3b98e,
     }),
     darkWood: new THREE.MeshStandardMaterial({
       color: 0x5c3e26,
@@ -251,12 +251,12 @@ export function createWaterMaterial(options: WaterMaterialOptions = {}): THREE.S
 
         float caustic = pow(max(0.0, sin(vWorldPos.x * 4.5 + uTime * 2.1) * cos(vWorldPos.z * 4.5 - uTime * 1.8)), 4.0);
         vec3 baseCol = mix(uDeepColor, uShallowColor, 0.55 + caustic * 0.35);
-        vec3 skyTint = vec3(0.75, 0.88, 0.96);
-        vec3 col = mix(baseCol, skyTint, clamp(fresnel * 0.72, 0.08, 0.78));
+        vec3 skyTint = vec3(0.58, 0.72, 0.82);
+        vec3 col = mix(baseCol, skyTint, clamp(fresnel * 0.62, 0.08, 0.65));
 
         vec3 halfDir = normalize(uSunDir + viewDir);
         float spec = pow(max(dot(n, halfDir), 0.0), 96.0);
-        col += uSunColor * spec * 1.25;
+        col += uSunColor * spec * 0.50;
 
         gl_FragColor = vec4(col, uOpacity);
         #include <tonemapping_fragment>

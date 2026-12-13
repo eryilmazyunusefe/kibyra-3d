@@ -4,12 +4,14 @@ import type { WorldRegistry } from '../types';
 import { getMaterialLibrary, createWaterMaterial, type MaterialLibrary } from '../core/materials';
 import {
   placeInstancedColonnade,
+  createArchwayWall,
   createTerracedStaircase,
   createBronzeBrazier,
   createAmphoraBatch,
   createMarketStall,
   createStatuePlinth,
   createEntablature,
+  createPediment,
   type ColumnSpec,
 } from '../core/architectureKit';
 
@@ -306,6 +308,46 @@ function buildStoaWing(
     pilInst.castShadow = true;
     pilInst.receiveShadow = true;
     g.add(pilInst);
+  } else {
+    // Open double-peristyle: matching rear Ionic/Corinthian colonnade at backZ + rear entablature + attic bearer
+    const rearSpecs: ColumnSpec[] = colSpecs.map((c) => ({
+      x: c.x,
+      y: c.y,
+      z: opts.backZ,
+    }));
+    placeInstancedColonnade(
+      g,
+      rearSpecs,
+      opts.order,
+      opts.colHeight,
+      opts.colRadius,
+      opts.colMat,
+      registry,
+      true
+    );
+
+    const rearEnt = createEntablature(len + 1.1, opts.colRadius * 2.5, entH, opts.colMat);
+    rearEnt.position.set(midX, entTop, opts.backZ);
+    g.add(rearEnt);
+
+    // Attic frieze bearer bridging the rear entablature up to the high eave of the sloped roof
+    const bearerH = Math.max(0.18, wallH - (opts.colHeight + entH) + 0.04);
+    const bearer = new THREE.Mesh(
+      scaleBoxUVs(
+        new THREE.BoxGeometry(len + 1.1, bearerH, opts.colRadius * 2.1),
+        len + 1.1,
+        bearerH,
+        opts.colRadius * 2.1,
+        5
+      ),
+      opts.wallMat
+    );
+    bearer.position.set(midX, entTop + entH + bearerH * 0.5, opts.backZ);
+    bearer.castShadow = true;
+    bearer.receiveShadow = true;
+    bearer.matrixAutoUpdate = false;
+    bearer.updateMatrix();
+    g.add(bearer);
   }
 
   // Timber ceiling rafters (InstancedMesh)
@@ -348,6 +390,478 @@ function buildStoaWing(
 
   parent.add(g);
   return g;
+}
+
+interface CornerSlabVertex {
+  x: number;
+  yTop: number;
+  yBot: number;
+  z: number;
+}
+
+/**
+ * Builds a watertight, sharp-edged thick roof slab from explicit top/bottom corner rings
+ * and CCW top-face triangle indices, with world-meter terracotta UVs.
+ */
+function createThickRoofSlab(
+  verts: CornerSlabVertex[],
+  topTris: Array<[number, number, number]>,
+  metersPerTile = 5
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+
+  const pushTri = (
+    ax: number,
+    ay: number,
+    az: number,
+    au: number,
+    av: number,
+    bx: number,
+    by: number,
+    bz: number,
+    bu: number,
+    bv: number,
+    cx: number,
+    cy: number,
+    cz: number,
+    cu: number,
+    cv: number
+  ) => {
+    positions.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+    uvs.push(au, av, bu, bv, cu, cv);
+  };
+
+  for (const [i0, i1, i2] of topTris) {
+    const p0 = verts[i0];
+    const p1 = verts[i1];
+    const p2 = verts[i2];
+
+    // Ensure +Y winding on top face
+    const ux = p1.x - p0.x;
+    const uy = p1.yTop - p0.yTop;
+    const uz = p1.z - p0.z;
+    const vx = p2.x - p0.x;
+    const vy = p2.yTop - p0.yTop;
+    const vz = p2.z - p0.z;
+    const ny = uz * vx - ux * vz;
+    void uy;
+    void vy;
+
+    const [a, b, c] = ny >= 0 ? [p0, p1, p2] : [p0, p2, p1];
+    pushTri(
+      a.x,
+      a.yTop,
+      a.z,
+      a.x / metersPerTile,
+      a.z / metersPerTile,
+      b.x,
+      b.yTop,
+      b.z,
+      b.x / metersPerTile,
+      b.z / metersPerTile,
+      c.x,
+      c.yTop,
+      c.z,
+      c.x / metersPerTile,
+      c.z / metersPerTile
+    );
+
+    // Bottom face (opposite winding)
+    pushTri(
+      a.x,
+      a.yBot,
+      a.z,
+      a.x / metersPerTile,
+      a.z / metersPerTile,
+      c.x,
+      c.yBot,
+      c.z,
+      c.x / metersPerTile,
+      c.z / metersPerTile,
+      b.x,
+      b.yBot,
+      b.z,
+      b.x / metersPerTile,
+      b.z / metersPerTile
+    );
+  }
+
+  // Perimeter fascia walls around the loop (ensure outward normal via centroid check)
+  let cxAvg = 0;
+  let czAvg = 0;
+  for (const p of verts) {
+    cxAvg += p.x;
+    czAvg += p.z;
+  }
+  cxAvg /= verts.length;
+  czAvg /= verts.length;
+
+  let perimDist = 0;
+  for (let i = 0; i < verts.length; i++) {
+    const p0 = verts[i];
+    const p1 = verts[(i + 1) % verts.length];
+    const segLen = Math.hypot(p1.x - p0.x, p1.z - p0.z);
+    const u0 = perimDist / metersPerTile;
+    const u1 = (perimDist + segLen) / metersPerTile;
+    perimDist += segLen;
+
+    // Candidate outward normal for quad (p0.top, p0.bot, p1.bot)
+    const mx = (p0.x + p1.x) * 0.5 - cxAvg;
+    const mz = (p0.z + p1.z) * 0.5 - czAvg;
+    const dx = p1.x - p0.x;
+    const dz = p1.z - p0.z;
+    // (0, -1, 0) x (dx, 0, dz) = (-dz, 0, dx)
+    const dotOut = -dz * mx + dx * mz;
+
+    if (dotOut >= 0) {
+      pushTri(
+        p0.x,
+        p0.yTop,
+        p0.z,
+        u0,
+        p0.yTop / metersPerTile,
+        p0.x,
+        p0.yBot,
+        p0.z,
+        u0,
+        p0.yBot / metersPerTile,
+        p1.x,
+        p1.yBot,
+        p1.z,
+        u1,
+        p1.yBot / metersPerTile
+      );
+      pushTri(
+        p0.x,
+        p0.yTop,
+        p0.z,
+        u0,
+        p0.yTop / metersPerTile,
+        p1.x,
+        p1.yBot,
+        p1.z,
+        u1,
+        p1.yBot / metersPerTile,
+        p1.x,
+        p1.yTop,
+        p1.z,
+        u1,
+        p1.yTop / metersPerTile
+      );
+    } else {
+      pushTri(
+        p0.x,
+        p0.yTop,
+        p0.z,
+        u0,
+        p0.yTop / metersPerTile,
+        p1.x,
+        p1.yBot,
+        p1.z,
+        u1,
+        p1.yBot / metersPerTile,
+        p0.x,
+        p0.yBot,
+        p0.z,
+        u0,
+        p0.yBot / metersPerTile
+      );
+      pushTri(
+        p0.x,
+        p0.yTop,
+        p0.z,
+        u0,
+        p0.yTop / metersPerTile,
+        p1.x,
+        p1.yTop,
+        p1.z,
+        u1,
+        p1.yTop / metersPerTile,
+        p1.x,
+        p1.yBot,
+        p1.z,
+        u1,
+        p1.yBot / metersPerTile
+      );
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/**
+ * Closes Upper Agora NW (corner = 'nw') or SW (corner = 'sw') stoa corner gaps
+ * with stylobate continuity, limestone corner piers & backWall blocks,
+ * entablature returns, timber rafters, and mitered terracotta corner roof tiles.
+ */
+function buildUpperAgoraStoaCorner(
+  parent: THREE.Object3D,
+  registry: WorldRegistry,
+  corner: 'nw' | 'sw',
+  upperY: number,
+  mats: MaterialLibrary
+): void {
+  const isNW = corner === 'nw';
+  const zSign = isNW ? -1 : 1;
+  const mapZ = (nwZ: number) => (isNW ? nwZ : 20 - nwZ);
+  const stTop = upperY + 0.22;
+
+  // 1. Corner stylobate slab bridging North/South stoa stylobates and West stoa stylobate
+  const stZ0 = mapZ(-9.78);
+  const stZ1 = mapZ(-5.88);
+  const stMinZ = Math.min(stZ0, stZ1);
+  const stMaxZ = Math.max(stZ0, stZ1);
+  const stD = stMaxZ - stMinZ;
+  const styloCorner = new THREE.Mesh(
+    scaleBoxUVs(new THREE.BoxGeometry(3.4, 0.57, stD), 3.4, 0.57, stD, 6),
+    mats.limestone
+  );
+  styloCorner.position.set(-38.9, stTop - 0.285, (stMinZ + stMaxZ) * 0.5);
+  styloCorner.castShadow = true;
+  styloCorner.receiveShadow = true;
+  styloCorner.matrixAutoUpdate = false;
+  styloCorner.updateMatrix();
+  parent.add(styloCorner);
+  registry.addFlatWalkable(-40.5, -37.2, stMinZ, stMaxZ, stTop + 0.02, 2);
+
+  // 2. Corner limestone backWall extensions + monumental outer corner pier
+  // West backWall continuation: x = -39.9, z = -9.525 .. -5.88 (or mirrored in SW)
+  const wWallZ0 = mapZ(-9.525);
+  const wWallZ1 = mapZ(-5.88);
+  const wWallLen = Math.abs(wWallZ1 - wWallZ0);
+  const wWallMidZ = (wWallZ0 + wWallZ1) * 0.5;
+  const westCornerWall = new THREE.Mesh(
+    scaleBoxUVs(new THREE.BoxGeometry(0.65, 6.92, wWallLen), 0.65, 6.92, wWallLen, 5),
+    mats.limestone
+  );
+  westCornerWall.position.set(-39.9, stTop + 3.46, wWallMidZ);
+  westCornerWall.castShadow = true;
+  westCornerWall.receiveShadow = true;
+  westCornerWall.matrixAutoUpdate = false;
+  westCornerWall.updateMatrix();
+  parent.add(westCornerWall);
+  registry.addCenteredBoxCollider(-39.9, stTop + 3.46, wWallMidZ, 0.85, 6.92, wWallLen);
+
+  // North/South backWall continuation: z = -9.2 (or 29.2), x = -40.225 .. -37.93
+  const nsWallZ = mapZ(-9.2);
+  const nsWallLen = 2.3;
+  const nsWallMidX = -39.075;
+  const nsCornerWall = new THREE.Mesh(
+    scaleBoxUVs(new THREE.BoxGeometry(nsWallLen, 6.84, 0.65), nsWallLen, 6.84, 0.65, 5),
+    mats.limestone
+  );
+  nsCornerWall.position.set(nsWallMidX, stTop + 3.42, nsWallZ);
+  nsCornerWall.castShadow = true;
+  nsCornerWall.receiveShadow = true;
+  nsCornerWall.matrixAutoUpdate = false;
+  nsCornerWall.updateMatrix();
+  parent.add(nsCornerWall);
+  registry.addCenteredBoxCollider(nsWallMidX, stTop + 3.42, nsWallZ, nsWallLen, 6.84, 0.85);
+
+  // Corner limestone ashlar pier + interior engaged anta pilaster
+  const cornerPier = new THREE.Mesh(
+    scaleBoxUVs(new THREE.BoxGeometry(0.95, 7.02, 0.95), 0.95, 7.02, 0.95, 4),
+    mats.limestone
+  );
+  cornerPier.position.set(-39.9, stTop + 3.51, nsWallZ);
+  cornerPier.castShadow = true;
+  cornerPier.receiveShadow = true;
+  cornerPier.matrixAutoUpdate = false;
+  cornerPier.updateMatrix();
+  parent.add(cornerPier);
+
+  const innerAnta = new THREE.Mesh(
+    scaleBoxUVs(new THREE.BoxGeometry(0.46, 6.85, 0.46), 0.46, 6.85, 0.46, 4),
+    mats.marble
+  );
+  innerAnta.position.set(-39.5, stTop + 3.425, mapZ(-8.8));
+  innerAnta.castShadow = true;
+  innerAnta.receiveShadow = true;
+  parent.add(innerAnta);
+
+  // 3. Classical marble entablature return tying North/South entablature into West wing entablature
+  const retZ0 = mapZ(-7.65);
+  const retZ1 = mapZ(-5.90);
+  const retLen = Math.abs(retZ1 - retZ0);
+  const entReturn = createEntablature(retLen, 0.88, 0.92, mats.marble);
+  entReturn.rotation.y = Math.PI / 2;
+  entReturn.position.set(-37.8, stTop + 5.5, (retZ0 + retZ1) * 0.5);
+  parent.add(entReturn);
+
+  // Corner timber ceiling rafters tucked cleanly under the corner roof
+  const rafterY = stTop + 5.5 + 0.92 - 0.1;
+  [mapZ(-8.1), mapZ(-7.1), mapZ(-6.2)].forEach((rz) => {
+    const r = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.2, 0.18), mats.darkWood);
+    r.position.set(-38.8, rafterY, rz);
+    r.castShadow = true;
+    parent.add(r);
+  });
+  const diagRafter = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.22, 0.22), mats.darkWood);
+  diagRafter.position.set(-39.0, rafterY + 0.15, mapZ(-7.9));
+  diagRafter.rotation.y = isNW ? -Math.PI / 4 : Math.PI / 4;
+  parent.add(diagRafter);
+
+  // 4. Mitered terracotta corner roof tiles meeting North/South & West stoa roofs seamlessly
+  const zOutTop = mapZ(-9.824);
+  const zOutBot = mapZ(-9.866);
+  const zInTop = mapZ(-6.534);
+  const zInBot = mapZ(-6.576);
+  const zWestEdge = mapZ(-6.10);
+
+  // North/South extension wedge (meets North/South roof at x = -38.175)
+  const nsVerts: CornerSlabVertex[] = [
+    { x: -40.597, yTop: 19.914, yBot: 19.698, z: zOutTop }, // 0: outer corner
+    { x: -38.175, yTop: 19.910, yBot: 19.694, z: zOutTop }, // 1: meets N/S outer eave
+    { x: -38.175, yTop: 19.277, yBot: 19.061, z: zInTop }, // 2: meets N/S inner eave
+  ];
+  // Adjust bottom Z slightly along slope for exact coplanar fascia match
+  const nsSlopeZ = zOutBot - zOutTop;
+  void nsSlopeZ;
+  const nsGeo = createThickRoofSlab(nsVerts, [[0, 1, 2]], 5);
+  const nsRoof = new THREE.Mesh(nsGeo, mats.terracotta);
+  nsRoof.castShadow = true;
+  nsRoof.receiveShadow = true;
+  nsRoof.matrixAutoUpdate = false;
+  nsRoof.updateMatrix();
+  parent.add(nsRoof);
+
+  // West extension polygon (meets West roof at z = -6.1 / 26.1 and N/S roof at z = -6.534 / 26.534)
+  const wVerts: CornerSlabVertex[] = [
+    { x: -40.597, yTop: 19.914, yBot: 19.698, z: zOutTop }, // 0: outer corner A
+    { x: -38.175, yTop: 19.277, yBot: 19.061, z: zInTop }, // 1: C
+    { x: -37.061, yTop: 19.258, yBot: 19.042, z: zInTop }, // 2: D
+    { x: -37.061, yTop: 19.238, yBot: 19.022, z: zWestEdge }, // 3: E
+    { x: -40.597, yTop: 19.918, yBot: 19.702, z: zWestEdge }, // 4: F
+  ];
+  const wGeo = createThickRoofSlab(
+    wVerts,
+    [
+      [4, 3, 2],
+      [4, 2, 1],
+      [4, 1, 0],
+    ],
+    5
+  );
+  const wRoof = new THREE.Mesh(wGeo, mats.terracotta);
+  wRoof.castShadow = true;
+  wRoof.receiveShadow = true;
+  wRoof.matrixAutoUpdate = false;
+  wRoof.updateMatrix();
+  parent.add(wRoof);
+
+  // Classical terracotta hip ridge cap beam (imbrex) along the miter diagonal A -> C
+  const pAx = -40.597;
+  const pAy = 19.914;
+  const pAz = zOutTop;
+  const pCx = -38.175;
+  const pCy = 19.277;
+  const pCz = zInTop;
+  const hipVec = new THREE.Vector3(pCx - pAx, pCy - pAy, pCz - pAz);
+  const hipLen = hipVec.length() + 0.08;
+  const hipCap = new THREE.Mesh(
+    scaleBoxUVs(new THREE.BoxGeometry(0.24, 0.14, hipLen), 0.24, 0.14, hipLen, 4),
+    mats.terracotta
+  );
+  hipCap.position.set((pAx + pCx) * 0.5, (pAy + pCy) * 0.5 + 0.04, (pAz + pCz) * 0.5);
+  hipCap.lookAt(pCx, pCy + 0.04, pCz);
+  hipCap.castShadow = true;
+  hipCap.receiveShadow = true;
+  parent.add(hipCap);
+
+  void zSign;
+  void zOutBot;
+  void zInBot;
+}
+
+/**
+ * Bridges the Upper Agora West opening (x = -37.8, z = 5.5..14.5) with a monumental
+ * arched Aqueduct Entry Portal + entablature tying the North & South West Stoa wings
+ * cleanly together around the incoming Aqueduct while keeping the opening passable.
+ */
+function buildUpperAgoraWestPortal(
+  parent: THREE.Object3D,
+  registry: WorldRegistry,
+  upperY: number,
+  mats: MaterialLibrary
+): void {
+  const px = -37.8;
+  const pz = 10;
+  const portalW = 9.0; // z = 5.5 .. 14.5
+  const portalH = 6.9; // y = 12.53 .. 19.43
+  const archW = 5.4; // z = 7.3 .. 12.7
+  const archH = 6.25; // crown at 18.78m, clearing incoming aqueduct trough (18.32m) cleanly!
+  const depth = 1.05;
+  const stTop = upperY + 0.22;
+
+  const portalArch = createArchwayWall(portalW, portalH, depth, archW, archH, mats.limestone);
+  portalArch.rotation.y = Math.PI / 2;
+  portalArch.position.set(px, upperY, pz);
+  parent.add(portalArch);
+
+  // Flanking pier plinths, impost moldings, and engaged marble pilasters on East & West faces
+  [6.4, 13.6].forEach((pierZ) => {
+    const plinth = new THREE.Mesh(
+      scaleBoxUVs(new THREE.BoxGeometry(1.26, 0.36, 1.68), 1.26, 0.36, 1.68, 4),
+      mats.marble
+    );
+    plinth.position.set(px, upperY + 0.14, pierZ);
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    parent.add(plinth);
+
+    const impost = new THREE.Mesh(
+      scaleBoxUVs(new THREE.BoxGeometry(1.24, 0.26, 1.74), 1.24, 0.26, 1.74, 4),
+      mats.marble
+    );
+    impost.position.set(px, upperY + 3.56, pierZ);
+    impost.castShadow = true;
+    impost.receiveShadow = true;
+    parent.add(impost);
+
+    [-0.56, 0.56].forEach((xOff) => {
+      const pilaster = new THREE.Mesh(
+        scaleBoxUVs(new THREE.BoxGeometry(0.16, 5.5, 0.48), 0.16, 5.5, 0.48, 4),
+        mats.marble
+      );
+      pilaster.position.set(px + xOff, stTop + 2.75, pierZ);
+      pilaster.castShadow = true;
+      pilaster.receiveShadow = true;
+      parent.add(pilaster);
+    });
+  });
+
+  // Flanking entablature tie-ins connecting cleanly to the West Stoa wing entablatures at stTop + 5.5
+  [
+    [5.5, 7.25],
+    [12.75, 14.5],
+  ].forEach(([z0, z1]) => {
+    const segLen = z1 - z0;
+    const tieEnt = createEntablature(segLen + 0.2, 0.88, 0.92, mats.marble);
+    tieEnt.rotation.y = Math.PI / 2;
+    tieEnt.position.set(px, stTop + 5.5, (z0 + z1) * 0.5);
+    parent.add(tieEnt);
+  });
+
+  // Crowning central portal entablature & classical pediment over the archway
+  const topEnt = createEntablature(7.8, 1.32, 0.88, mats.marble);
+  topEnt.rotation.y = Math.PI / 2;
+  topEnt.position.set(px, upperY + portalH, pz);
+  parent.add(topEnt);
+
+  const ped = createPediment(8.1, 1.2, 1.35, mats.marble, mats.limestone);
+  ped.rotation.y = Math.PI / 2;
+  ped.position.set(px, upperY + portalH + 0.88, pz);
+  parent.add(ped);
+
+  // Register box colliders ONLY on the two flanking masonry piers, keeping z = 7.3..12.7 passable!
+  registry.addBoxCollider(-38.45, -37.15, upperY - 0.2, upperY + portalH + 0.4, 5.35, 7.32);
+  registry.addBoxCollider(-38.45, -37.15, upperY - 0.2, upperY + portalH + 0.4, 12.68, 14.65);
 }
 
 function buildRetainingWallSegment(
@@ -1220,7 +1734,7 @@ export function buildAgoraAndFountain(scene: THREE.Scene, registry: WorldRegistr
   // 1. LOWER AGORA (1. Teras) - Center (+55, +10), 42m x 36m, floor y = 6.53
   // =========================================================================
   const lowerY = 6.53;
-  addPavedTerraceSlab(group, 34, 76, -9, 29, lowerY, 0.55, mats.romanPaving, 10);
+  addPavedTerraceSlab(group, 34, 76, -9, 29, lowerY, 2.6, mats.romanPaving, 10);
   createInstancedAgoraFlagstones(group, 36.2, 75.5, -5.4, 25.4, lowerY, mats.romanPaving, [], 11);
   registry.addFlatWalkable(34, 76, -9, 29, 6.55, 1);
 
@@ -1276,10 +1790,10 @@ export function buildAgoraAndFountain(scene: THREE.Scene, registry: WorldRegistr
     roofSlopesTowardNorth: true,
   });
 
-  // East Gateway framing piers facing Sütunlu Cadde (leaving z = 3.5..16.5 wide open!)
+  // East Gateway framing walls & monumental square gateway pylons facing Sütunlu Cadde (leaving z = 3.9..16.1 wide open!)
   [
-    [75.4, -2.8, 12.2],
-    [75.4, 22.8, 12.2],
+    [75.4, -3.225, 11.55],
+    [75.4, 23.225, 11.55],
   ].forEach(([px, pz, len]) => {
     const lowWall = new THREE.Mesh(
       scaleBoxUVs(new THREE.BoxGeometry(0.9, 1.15, len), 0.9, 1.15, len, 4),
@@ -1290,6 +1804,45 @@ export function buildAgoraAndFountain(scene: THREE.Scene, registry: WorldRegistr
     lowWall.receiveShadow = true;
     group.add(lowWall);
     registry.addCenteredBoxCollider(px, lowerY + 0.6, pz, 1.0, 1.4, len);
+  });
+
+  // Twin monumental square gateway pylons (1.3m x 5.2m x 1.3m) topped by marble caps and braziers
+  [3.2, 16.8].forEach((pz) => {
+    const plinth = new THREE.Mesh(
+      scaleBoxUVs(new THREE.BoxGeometry(1.62, 0.34, 1.62), 1.62, 0.34, 1.62, 4),
+      mats.weatheredLimestone
+    );
+    plinth.position.set(75.4, lowerY + 0.14, pz);
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    group.add(plinth);
+
+    const pylon = new THREE.Mesh(
+      scaleBoxUVs(new THREE.BoxGeometry(1.3, 5.2, 1.3), 1.3, 5.2, 1.3, 4),
+      mats.limestone
+    );
+    pylon.position.set(75.4, lowerY + 2.6, pz);
+    pylon.castShadow = true;
+    pylon.receiveShadow = true;
+    pylon.matrixAutoUpdate = false;
+    pylon.updateMatrix();
+    group.add(pylon);
+
+    const marbleCap = createEntablature(1.48, 1.48, 0.58, mats.marble);
+    marbleCap.position.set(75.4, lowerY + 5.2, pz);
+    group.add(marbleCap);
+
+    const capTop = new THREE.Mesh(
+      scaleBoxUVs(new THREE.BoxGeometry(1.52, 0.14, 1.52), 1.52, 0.14, 1.52, 4),
+      mats.polishedMarble
+    );
+    capTop.position.set(75.4, lowerY + 5.85, pz);
+    capTop.castShadow = true;
+    capTop.receiveShadow = true;
+    group.add(capTop);
+
+    createBronzeBrazier(new THREE.Vector3(75.4, lowerY + 5.92, pz), 0.96, mats, registry, group);
+    registry.addCenteredBoxCollider(75.4, lowerY + 2.9, pz, 1.58, 6.0, 1.58);
   });
 
   // Commercial Market Stalls
@@ -1363,9 +1916,9 @@ export function buildAgoraAndFountain(scene: THREE.Scene, registry: WorldRegistr
   // =========================================================================
   const midY = 9.53;
   // Main slab stops at x = 32.05 inside stair notch z in [2.7, 17.3] so steps are crisp
-  addPavedTerraceSlab(group, -4.5, 32.05, -9, 29, midY, 0.55, mats.romanPaving, 10);
-  addPavedTerraceSlab(group, 32.05, 34.0, -9, 2.7, midY, 0.55, mats.romanPaving, 10);
-  addPavedTerraceSlab(group, 32.05, 34.0, 17.3, 29, midY, 0.55, mats.romanPaving, 10);
+  addPavedTerraceSlab(group, -4.5, 32.05, -9, 29, midY, 2.6, mats.romanPaving, 10);
+  addPavedTerraceSlab(group, 32.05, 34.0, -9, 2.7, midY, 2.6, mats.romanPaving, 10);
+  addPavedTerraceSlab(group, 32.05, 34.0, 17.3, 29, midY, 2.6, mats.romanPaving, 10);
 
   createInstancedAgoraFlagstones(
     group,
@@ -1506,9 +2059,9 @@ export function buildAgoraAndFountain(scene: THREE.Scene, registry: WorldRegistr
   // =========================================================================
   const upperY = 12.53;
   // Main slab stops at x = -6.45 inside stair 2->3 notch z in [2.7, 17.3]
-  addPavedTerraceSlab(group, -40, -6.45, -9, 29, upperY, 0.55, mats.romanPaving, 10);
-  addPavedTerraceSlab(group, -6.45, -4.5, -9, 2.7, upperY, 0.55, mats.romanPaving, 10);
-  addPavedTerraceSlab(group, -6.45, -4.5, 17.3, 29, upperY, 0.55, mats.romanPaving, 10);
+  addPavedTerraceSlab(group, -40, -6.45, -9, 29, upperY, 2.6, mats.romanPaving, 10);
+  addPavedTerraceSlab(group, -6.45, -4.5, -9, 2.7, upperY, 2.6, mats.romanPaving, 10);
+  addPavedTerraceSlab(group, -6.45, -4.5, 17.3, 29, upperY, 2.6, mats.romanPaving, 10);
 
   createInstancedAgoraFlagstones(
     group,
@@ -1616,6 +2169,11 @@ export function buildAgoraAndFountain(scene: THREE.Scene, registry: WorldRegistr
 
   buildWestWing(-5.5, 5.5);
   buildWestWing(14.5, 25.5);
+
+  // Close Upper Agora NW & SW stoa corner gaps seamlessly + bridge West opening around Aqueduct
+  buildUpperAgoraStoaCorner(group, registry, 'nw', upperY, mats);
+  buildUpperAgoraStoaCorner(group, registry, 'sw', upperY, mats);
+  buildUpperAgoraWestPortal(group, registry, upperY, mats);
 
   // Ornamental stone parapets closing Upper Agora North-East & South-East balcony edges
   [-8.6, 28.6].forEach((pz) => {

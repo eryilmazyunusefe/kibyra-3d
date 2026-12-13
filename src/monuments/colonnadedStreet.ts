@@ -271,8 +271,159 @@ function buildTerrainPavedRoad(
 }
 
 /**
+ * Builds a continuous, terrain-following sloped rear ashlar masonry wall geometry
+ * whose top edge aligns cleanly with the segmented portico roof eaves along X.
+ */
+function createSlopedPorticoRearWallGeometry(
+  xNodes: number[],
+  topYs: number[],
+  zCenter: number,
+  thickness: number,
+  metersPerTile = 5
+): THREE.BufferGeometry {
+  const halfT = thickness * 0.5;
+  const zMin = zCenter - halfT;
+  const zMax = zCenter + halfT;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+
+  const pushTri = (
+    ax: number,
+    ay: number,
+    az: number,
+    au: number,
+    av: number,
+    bx: number,
+    by: number,
+    bz: number,
+    bu: number,
+    bv: number,
+    cx: number,
+    cy: number,
+    cz: number,
+    cu: number,
+    cv: number
+  ) => {
+    positions.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+    uvs.push(au, av, bu, bv, cu, cv);
+  };
+
+  // Subdivide each segment at its midpoint so the wall footing hugs curved terrain smoothly
+  const xs: number[] = [];
+  const tops: number[] = [];
+  const bots: number[] = [];
+  for (let i = 0; i < xNodes.length - 1; i++) {
+    const x0 = xNodes[i];
+    const x1 = xNodes[i + 1];
+    const t0 = topYs[i];
+    const t1 = topYs[i + 1];
+    const xm = (x0 + x1) * 0.5;
+    const tm = (t0 + t1) * 0.5;
+
+    if (i === 0) {
+      xs.push(x0);
+      tops.push(t0);
+      bots.push(Math.min(getTerrainHeight(x0, 10), getTerrainHeight(x0, zCenter)) - 0.65);
+    }
+    xs.push(xm, x1);
+    tops.push(tm, t1);
+    bots.push(
+      Math.min(getTerrainHeight(xm, 10), getTerrainHeight(xm, zCenter)) - 0.65,
+      Math.min(getTerrainHeight(x1, 10), getTerrainHeight(x1, zCenter)) - 0.65
+    );
+  }
+
+  for (let i = 0; i < xs.length - 1; i++) {
+    const x0 = xs[i];
+    const x1 = xs[i + 1];
+    const top0 = tops[i];
+    const top1 = tops[i + 1];
+    const bot0 = bots[i];
+    const bot1 = bots[i + 1];
+
+    const u0 = x0 / metersPerTile;
+    const u1 = x1 / metersPerTile;
+
+    // North face (-Z normal)
+    pushTri(
+      x0, top0, zMin, u0, top0 / metersPerTile,
+      x1, top1, zMin, u1, top1 / metersPerTile,
+      x1, bot1, zMin, u1, bot1 / metersPerTile
+    );
+    pushTri(
+      x0, top0, zMin, u0, top0 / metersPerTile,
+      x1, bot1, zMin, u1, bot1 / metersPerTile,
+      x0, bot0, zMin, u0, bot0 / metersPerTile
+    );
+
+    // South face (+Z normal)
+    pushTri(
+      x0, top0, zMax, u0, top0 / metersPerTile,
+      x1, bot1, zMax, u1, bot1 / metersPerTile,
+      x1, top1, zMax, u1, top1 / metersPerTile
+    );
+    pushTri(
+      x0, top0, zMax, u0, top0 / metersPerTile,
+      x0, bot0, zMax, u0, bot0 / metersPerTile,
+      x1, bot1, zMax, u1, bot1 / metersPerTile
+    );
+
+    // Top face (+Y normal)
+    pushTri(
+      x0, top0, zMin, u0, zMin / metersPerTile,
+      x0, top0, zMax, u0, zMax / metersPerTile,
+      x1, top1, zMax, u1, zMax / metersPerTile
+    );
+    pushTri(
+      x0, top0, zMin, u0, zMin / metersPerTile,
+      x1, top1, zMax, u1, zMax / metersPerTile,
+      x1, top1, zMin, u1, zMin / metersPerTile
+    );
+  }
+
+  // West end cap (-X normal)
+  const xW = xs[0];
+  const topW = tops[0];
+  const botW = bots[0];
+  pushTri(
+    xW, topW, zMin, zMin / metersPerTile, topW / metersPerTile,
+    xW, botW, zMax, zMax / metersPerTile, botW / metersPerTile,
+    xW, topW, zMax, zMax / metersPerTile, topW / metersPerTile
+  );
+  pushTri(
+    xW, topW, zMin, zMin / metersPerTile, topW / metersPerTile,
+    xW, botW, zMin, zMin / metersPerTile, botW / metersPerTile,
+    xW, botW, zMax, zMax / metersPerTile, botW / metersPerTile
+  );
+
+  // East end cap (+X normal)
+  const last = xs.length - 1;
+  const xE = xs[last];
+  const topE = tops[last];
+  const botE = bots[last];
+  pushTri(
+    xE, topE, zMin, zMin / metersPerTile, topE / metersPerTile,
+    xE, topE, zMax, zMax / metersPerTile, topE / metersPerTile,
+    xE, botE, zMax, zMax / metersPerTile, botE / metersPerTile
+  );
+  pushTri(
+    xE, topE, zMin, zMin / metersPerTile, topE / metersPerTile,
+    xE, botE, zMax, zMax / metersPerTile, botE / metersPerTile,
+    xE, botE, zMin, zMin / metersPerTile, botE / metersPerTile
+  );
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/**
  * Builds sloped Ionic colonnade porticoes (stylobate, columns, segmented architrave beams,
- * rafters, and terracotta roof) flanking the main Sacred Colonnaded Avenue.
+ * rafters, terracotta roof, and continuous sloped rear ashlar wall + engaged pilasters)
+ * flanking the main Sacred Colonnaded Avenue.
  */
 function buildSlopedStreetPortico(
   parent: THREE.Object3D,
@@ -292,12 +443,14 @@ function buildSlopedStreetPortico(
   const isNorth = colZ < 10;
   const colHeight = 4.35;
 
-  // Raised sidewalk / stylobate ribbon hugging terrain + 0.18m
+  // Raised sidewalk / stylobate ribbon hugging terrain + 0.18m, widened at outer edge under rear wall
+  const outerMinU = isNorth ? minZ - 10 - 0.34 : minZ - 10;
+  const outerMaxU = isNorth ? maxZ - 10 : maxZ - 10 + 0.34;
   const styloProfile: RibbonStripPoint[] = [
-    { u: minZ - 10 - 0.06, dy: -0.38 },
-    { u: minZ - 10, dy: 0.18 },
-    { u: maxZ - 10, dy: 0.18 },
-    { u: maxZ - 10 + 0.06, dy: -0.38 },
+    { u: outerMinU - 0.06, dy: -0.38 },
+    { u: outerMinU, dy: 0.18 },
+    { u: outerMaxU, dy: 0.18 },
+    { u: outerMaxU + 0.06, dy: -0.38 },
   ];
   const styloGeo = createTerrainStripGeometry(
     'x',
@@ -316,6 +469,16 @@ function buildSlopedStreetPortico(
   styloMesh.updateMatrix();
   parent.add(styloMesh);
 
+  // Portico sidewalk WalkableSurface aligned with raised stylobate (+0.19m)
+  registry.addWalkable({
+    minX: minX - 0.6,
+    maxX: maxX + 0.6,
+    minZ: isNorth ? sidewalkOuterZ - 0.05 : sidewalkInnerZ,
+    maxZ: isNorth ? sidewalkInnerZ : sidewalkOuterZ + 0.05,
+    priority: 3,
+    getHeight: (x) => getTerrainHeight(x, 10) + 0.19,
+  });
+
   // Ionic colonnade sitting on raised sidewalk
   const colSpecs: ColumnSpec[] = [];
   for (let i = 0; i < colCount; i++) {
@@ -332,16 +495,38 @@ function buildSlopedStreetPortico(
   const roofCenterZ = isNorth ? colZ - roofDepth * 0.42 : colZ + roofDepth * 0.42;
   const roofRollX = isNorth ? 0.18 : -0.18;
 
+  const wallXNodes: number[] = [];
+  const wallTopYs: number[] = [];
+
   for (let s = 0; s < segCount; s++) {
     const x0 = minX + s * segDx - (s === 0 ? 0.45 : 0);
     const x1 = minX + (s + 1) * segDx + (s === segCount - 1 ? 0.45 : 0);
     const xm = (x0 + x1) * 0.5;
     const dx = x1 - x0;
-    const y0 = getTerrainHeight(x0, 10) + 0.18 + colHeight;
-    const y1 = getTerrainHeight(x1, 10) + 0.18 + colHeight;
+    const g0 = getTerrainHeight(x0, 10);
+    const g1 = getTerrainHeight(x1, 10);
+    const y0 = g0 + 0.18 + colHeight;
+    const y1 = g1 + 0.18 + colHeight;
     const ym = (y0 + y1) * 0.5;
     const pitchZ = Math.atan2(y1 - y0, dx);
     const beamLen = Math.hypot(dx, y1 - y0) + 0.08;
+
+    if (s === 0) {
+      wallXNodes.push(x0);
+      wallTopYs.push(y0 + 1.38);
+    }
+    wallXNodes.push(x1);
+    wallTopYs.push(y1 + 1.38);
+
+    // Collider along rear ashlar wall segment so players stay cleanly inside the portico
+    registry.addBoxCollider(
+      x0,
+      x1,
+      Math.min(g0, g1) - 0.5,
+      Math.max(g0, g1) + 6.4,
+      sidewalkOuterZ - 0.42,
+      sidewalkOuterZ + 0.42
+    );
 
     const beamGroup = new THREE.Group();
     beamGroup.position.set(xm, ym, colZ);
@@ -395,6 +580,56 @@ function buildSlopedStreetPortico(
 
     parent.add(roofGroup);
   }
+
+  // Continuous terrain-following sloped rear ashlar wall supporting outer roof eaves
+  const rearWallGeo = createSlopedPorticoRearWallGeometry(
+    wallXNodes,
+    wallTopYs,
+    sidewalkOuterZ,
+    0.54,
+    5
+  );
+  const rearWallMesh = new THREE.Mesh(rearWallGeo, mats.weatheredLimestone);
+  rearWallMesh.castShadow = true;
+  rearWallMesh.receiveShadow = true;
+  rearWallMesh.matrixAutoUpdate = false;
+  rearWallMesh.updateMatrix();
+  parent.add(rearWallMesh);
+
+  // Engaged limestone pilasters + plinths + impost capitals along the rear ashlar wall
+  const pilH = colHeight + 1.46; // from cy - 0.1 up to cy + colHeight + 1.36 (tucked under roof eave)
+  const pilShaftGeo = scaleBoxUVs(new THREE.BoxGeometry(0.46, pilH, 0.22), 0.46, pilH, 0.22, 4);
+  const pilBaseGeo = scaleBoxUVs(new THREE.BoxGeometry(0.58, 0.24, 0.28), 0.58, 0.24, 0.28, 3);
+  const pilCapGeo = scaleBoxUVs(new THREE.BoxGeometry(0.6, 0.26, 0.3), 0.6, 0.26, 0.3, 3);
+
+  const pilShaftInst = new THREE.InstancedMesh(pilShaftGeo, mats.limestone, colSpecs.length);
+  const pilBaseInst = new THREE.InstancedMesh(pilBaseGeo, mats.marble, colSpecs.length);
+  const pilCapInst = new THREE.InstancedMesh(pilCapGeo, mats.marble, colSpecs.length);
+  const pilDummy = new THREE.Object3D();
+  const pilZ = sidewalkOuterZ + (isNorth ? 0.31 : -0.31);
+
+  colSpecs.forEach((c, idx) => {
+    pilDummy.position.set(c.x, c.y - 0.1 + pilH * 0.5, pilZ);
+    pilDummy.rotation.set(0, 0, 0);
+    pilDummy.updateMatrix();
+    pilShaftInst.setMatrixAt(idx, pilDummy.matrix);
+
+    pilDummy.position.set(c.x, c.y + 0.1, pilZ);
+    pilDummy.updateMatrix();
+    pilBaseInst.setMatrixAt(idx, pilDummy.matrix);
+
+    pilDummy.position.set(c.x, c.y + colHeight + 1.15, pilZ);
+    pilDummy.updateMatrix();
+    pilCapInst.setMatrixAt(idx, pilDummy.matrix);
+  });
+
+  [pilShaftInst, pilBaseInst, pilCapInst].forEach((inst) => {
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    inst.instanceMatrix.needsUpdate = true;
+    inst.computeBoundingSphere();
+    parent.add(inst);
+  });
 }
 
 /**
@@ -597,74 +832,333 @@ function buildMountainAqueduct(
   }
 
   // Western Akdağ Spring Catchment House (Caput Aquae at x = -111.5, z = 10)
+  // Fully enclosed on all 4 sides with ashlar masonry walls sunk >= 3.5m into Akdağ slope
+  const caputX = -111.5;
   const caputY = pierChannelYs[0];
-  const caputArch = createArchwayWall(3.6, 4.1, 3.2, 1.75, 2.8, mats.weatheredLimestone);
-  caputArch.rotation.y = Math.PI / 2;
-  caputArch.position.set(startX - 1.6, caputY - 2.3, zCenter);
-  g.add(caputArch);
+  const minGroundCaput = Math.min(
+    getTerrainHeight(-113.6, 7.8),
+    getTerrainHeight(-113.6, 12.2),
+    getTerrainHeight(-109.6, 7.8),
+    getTerrainHeight(-109.6, 12.2),
+    getTerrainHeight(caputX, zCenter)
+  );
+  const caputFootY = Math.min(caputY - 4.2, minGroundCaput - 3.5);
+  const caputEaveY = caputY + 1.92;
+  const caputFullH = caputEaveY - caputFootY;
 
-  const caputRoof = new THREE.Mesh(new THREE.ConeGeometry(2.75, 1.35, 4), mats.terracotta);
+  // West back wall (x = -113.15)
+  const caputWestWall = new THREE.Mesh(
+    scaleBoxUVs(new THREE.BoxGeometry(0.68, caputFullH, 3.9), 0.68, caputFullH, 3.9, 4),
+    mats.weatheredLimestone
+  );
+  caputWestWall.position.set(caputX - 1.65, caputFootY + caputFullH * 0.5, zCenter);
+  caputWestWall.castShadow = true;
+  caputWestWall.receiveShadow = true;
+  g.add(caputWestWall);
+
+  // North & South enclosing side walls (z = 8.2 and z = 11.8)
+  [-1.8, 1.8].forEach((zOff) => {
+    const sideWall = new THREE.Mesh(
+      scaleBoxUVs(new THREE.BoxGeometry(3.98, caputFullH, 0.68), 3.98, caputFullH, 0.68, 4),
+      mats.weatheredLimestone
+    );
+    sideWall.position.set(caputX, caputFootY + caputFullH * 0.5, zCenter + zOff);
+    sideWall.castShadow = true;
+    sideWall.receiveShadow = true;
+    g.add(sideWall);
+  });
+
+  // East wall: deep ashlar substructure + arched aqueduct exit portal (x = -109.85)
+  const exitArchBaseY = caputY - 0.42;
+  const exitSubH = Math.max(0.5, exitArchBaseY - caputFootY);
+  const caputEastSub = new THREE.Mesh(
+    scaleBoxUVs(new THREE.BoxGeometry(0.72, exitSubH, 3.9), 0.72, exitSubH, 3.9, 4),
+    mats.weatheredLimestone
+  );
+  caputEastSub.position.set(caputX + 1.65, caputFootY + exitSubH * 0.5, zCenter);
+  caputEastSub.castShadow = true;
+  caputEastSub.receiveShadow = true;
+  g.add(caputEastSub);
+
+  const caputExitArch = createArchwayWall(
+    3.9,
+    caputEaveY - exitArchBaseY,
+    0.72,
+    2.08,
+    1.95,
+    mats.limestone
+  );
+  caputExitArch.rotation.y = Math.PI / 2;
+  caputExitArch.position.set(caputX + 1.65, exitArchBaseY, zCenter);
+  g.add(caputExitArch);
+
+  // Corner limestone ashlar quoins & eaves cornice
+  const quoinGeo = scaleBoxUVs(
+    new THREE.BoxGeometry(0.84, caputFullH + 0.06, 0.84),
+    0.84,
+    caputFullH + 0.06,
+    0.84,
+    4
+  );
+  [
+    [-1.65, -1.8],
+    [-1.65, 1.8],
+    [1.65, -1.8],
+    [1.65, 1.8],
+  ].forEach(([qx, qz]) => {
+    const quoin = new THREE.Mesh(quoinGeo, mats.limestone);
+    quoin.position.set(caputX + qx, caputFootY + (caputFullH + 0.06) * 0.5, zCenter + qz);
+    quoin.castShadow = true;
+    quoin.receiveShadow = true;
+    g.add(quoin);
+  });
+
+  const caputCornice = new THREE.Mesh(
+    scaleBoxUVs(new THREE.BoxGeometry(4.3, 0.28, 4.5), 4.3, 0.28, 4.5, 4),
+    mats.limestone
+  );
+  caputCornice.position.set(caputX, caputEaveY + 0.14, zCenter);
+  caputCornice.castShadow = true;
+  caputCornice.receiveShadow = true;
+  g.add(caputCornice);
+
+  // Interior spring reservoir bed & water feeding Bay 0
+  const caputFloor = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.35, 3.0), mats.darkStone);
+  caputFloor.position.set(caputX, caputY - 0.18, zCenter);
+  g.add(caputFloor);
+
+  const caputPoolWater = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.85, 2.8, 4, 4),
+    specusWaterMat
+  );
+  caputPoolWater.rotation.x = -Math.PI / 2;
+  caputPoolWater.position.set(caputX + 0.15, caputY + 0.34, zCenter);
+  g.add(caputPoolWater);
+
+  const caputRoof = new THREE.Mesh(new THREE.ConeGeometry(3.25, 1.45, 4), mats.terracotta);
   caputRoof.rotation.y = Math.PI / 4;
-  caputRoof.position.set(startX - 1.6, caputY + 2.45, zCenter);
+  caputRoof.position.set(caputX, caputEaveY + 0.28 + 0.725, zCenter);
   caputRoof.castShadow = true;
+  caputRoof.receiveShadow = true;
   g.add(caputRoof);
 
   // Eastern Terminal Distribution Tower (Castellum Aquae at x = -34, z = 10) feeding the Nymphaeum
   const castellumFloorY = 12.53;
-  const castellum = createArchwayWall(2.75, 4.9, 2.4, 1.45, 3.3, mats.marble);
-  castellum.rotation.y = Math.PI / 2;
-  castellum.position.set(endX + 0.3, castellumFloorY, zCenter);
-  g.add(castellum);
 
-  // Solid ashlar reservoir core inside the castellum tower behind the arched east niche
-  const castellumCore = new THREE.Mesh(
-    scaleBoxUVs(new THREE.BoxGeometry(1.2, 4.85, 2.55), 1.2, 4.85, 2.55, 4),
+  // Solid ashlar reservoir tower core receiving the incoming aqueduct specus (x = -34.85 .. -33.35)
+  const castellumTower = new THREE.Mesh(
+    scaleBoxUVs(new THREE.BoxGeometry(1.55, 5.25, 3.1), 1.55, 5.25, 3.1, 4),
     mats.weatheredLimestone
   );
-  castellumCore.position.set(endX - 0.15, castellumFloorY + 2.425, zCenter);
-  castellumCore.castShadow = true;
-  castellumCore.receiveShadow = true;
-  g.add(castellumCore);
+  castellumTower.position.set(endX - 0.12, castellumFloorY + 2.425, zCenter);
+  castellumTower.castShadow = true;
+  castellumTower.receiveShadow = true;
+  g.add(castellumTower);
 
-  const castellumCap = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.32, 3.05), mats.limestone);
-  castellumCap.position.set(endX + 0.3, castellumFloorY + 5.02, zCenter);
-  castellumCap.castShadow = true;
-  g.add(castellumCap);
+  // Clean arched marble fountainhead niche facing East toward MS 23 Tholos Nymphaeum
+  const castellumNiche = createArchwayWall(3.1, 5.02, 0.96, 1.72, 3.95, mats.marble);
+  castellumNiche.rotation.y = Math.PI / 2;
+  castellumNiche.position.set(endX + 1.08, castellumFloorY, zCenter);
+  g.add(castellumNiche);
 
-  // Visible cascading waterfall chute & pressurized stone supply conduit leading into MS 23 basin (x = -33..-29.6)
-  const chute = new THREE.Mesh(new THREE.BoxGeometry(0.95, 3.85, 0.86), mats.darkStone);
-  chute.position.set(endX + 1.65, castellumFloorY + 2.15, zCenter);
-  chute.rotation.z = 0.22;
-  g.add(chute);
+  const nicheBack = new THREE.Mesh(new THREE.BoxGeometry(0.1, 4.1, 1.95), mats.darkStone);
+  nicheBack.position.set(endX + 0.65, castellumFloorY + 2.05, zCenter);
+  g.add(nicheBack);
 
-  const cascadeWater = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 3.65, 2, 8), specusWaterMat);
-  cascadeWater.rotation.order = 'ZYX';
-  cascadeWater.rotation.z = 0.22;
-  cascadeWater.rotation.y = Math.PI / 2;
-  cascadeWater.position.set(endX + 2.14, castellumFloorY + 2.18, zCenter);
-  g.add(cascadeWater);
+  // Flanking engaged marble pilasters & impost moldings on the niche facade
+  [-1.22, 1.22].forEach((pz) => {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.65, 0.42), mats.marble);
+    pil.position.set(endX + 1.54, castellumFloorY + 2.325, zCenter + pz);
+    pil.castShadow = true;
+    pil.receiveShadow = true;
+    g.add(pil);
 
-  // Settling catch-basin & underground siphon stone cap running to Nymphaeum outer ring
-  const catchBasin = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.65, 2.2), mats.marble);
-  catchBasin.position.set(endX + 2.3, castellumFloorY + 0.325, zCenter);
-  catchBasin.castShadow = true;
-  catchBasin.receiveShadow = true;
-  g.add(catchBasin);
+    const imp = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.24, 0.72), mats.marble);
+    imp.position.set(endX + 1.08, castellumFloorY + 3.09, zCenter + pz * 0.9);
+    imp.castShadow = true;
+    g.add(imp);
+  });
 
-  const catchWater = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.7, 4, 4), specusWaterMat);
-  catchWater.rotation.x = -Math.PI / 2;
-  catchWater.position.set(endX + 2.3, castellumFloorY + 0.58, zCenter);
-  g.add(catchWater);
+  // Bronze & marble lion-head fountain spout discharging water from upper aqueduct into stepped spillway
+  const spoutCollar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.52, 0.56), mats.marble);
+  spoutCollar.position.set(endX + 0.82, castellumFloorY + 3.62, zCenter);
+  spoutCollar.castShadow = true;
+  const spoutNozzle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.14, 0.34, 10),
+    mats.agedBronze
+  );
+  spoutNozzle.rotation.z = Math.PI / 2;
+  spoutNozzle.position.set(endX + 1.04, castellumFloorY + 3.6, zCenter);
+  g.add(spoutCollar, spoutNozzle);
 
-  const siphonCap = new THREE.Mesh(
-    scaleBoxUVs(new THREE.BoxGeometry(3.2, 0.24, 1.15), 3.2, 0.24, 1.15, 3),
+  // Crowning limestone & marble cornice + stepped attic cap atop the Castellum tower
+  const castellumCornice = new THREE.Mesh(
+    scaleBoxUVs(new THREE.BoxGeometry(2.95, 0.42, 3.45), 2.95, 0.42, 3.45, 4),
     mats.limestone
   );
-  siphonCap.position.set(endX + 4.4, castellumFloorY + 0.1, zCenter);
-  siphonCap.receiveShadow = true;
-  g.add(siphonCap);
+  castellumCornice.position.set(endX + 0.34, castellumFloorY + 5.22, zCenter);
+  castellumCornice.castShadow = true;
+  castellumCornice.receiveShadow = true;
+  const castellumTopCap = new THREE.Mesh(
+    scaleBoxUVs(new THREE.BoxGeometry(3.25, 0.22, 3.7), 3.25, 0.22, 3.7, 4),
+    mats.marble
+  );
+  castellumTopCap.position.set(endX + 0.34, castellumFloorY + 5.54, zCenter);
+  castellumTopCap.castShadow = true;
+  const castellumCrown = new THREE.Mesh(new THREE.ConeGeometry(1.95, 0.72, 4), mats.terracotta);
+  castellumCrown.rotation.y = Math.PI / 4;
+  castellumCrown.position.set(endX + 0.34, castellumFloorY + 6.01, zCenter);
+  castellumCrown.castShadow = true;
+  g.add(castellumCornice, castellumTopCap, castellumCrown);
 
-  registry.addCenteredBoxCollider(endX + 0.9, castellumFloorY + 2.4, zCenter, 3.8, 5.2, 2.8);
+  // Sculpted Stepped Marble Spillway Waterfall Cascade (x = -33.3 .. -30.86)
+  const waterfallMat = createWaterMaterial({
+    shallowColor: 0x9ef0f7,
+    deepColor: 0x2692a2,
+    opacity: 0.9,
+    waveScale: 6.5,
+    rippleSpeed: 5.8,
+  });
+  registry.waterMaterials.push(waterfallMat);
+
+  // Solid ashlar masonry substructure supporting the stepped marble spillway
+  const spillwayBase = new THREE.Mesh(
+    scaleBoxUVs(new THREE.BoxGeometry(2.45, 2.0, 2.18), 2.45, 2.0, 2.18, 4),
+    mats.weatheredLimestone
+  );
+  spillwayBase.position.set(endX + 2.05, castellumFloorY + 0.85, zCenter);
+  spillwayBase.castShadow = true;
+  spillwayBase.receiveShadow = true;
+  g.add(spillwayBase);
+
+  const tiers: Array<{ xMin: number; xMax: number; topY: number; botY: number; widthZ: number }> = [
+    { xMin: endX + 0.7, xMax: endX + 1.52, topY: castellumFloorY + 3.12, botY: castellumFloorY + 2.45, widthZ: 1.64 },
+    { xMin: endX + 1.42, xMax: endX + 2.08, topY: castellumFloorY + 2.38, botY: castellumFloorY + 1.7, widthZ: 1.72 },
+    { xMin: endX + 1.98, xMax: endX + 2.62, topY: castellumFloorY + 1.65, botY: castellumFloorY + 0.95, widthZ: 1.82 },
+    { xMin: endX + 2.52, xMax: endX + 3.16, topY: castellumFloorY + 0.98, botY: castellumFloorY - 0.1, widthZ: 1.94 },
+  ];
+
+  // Upper spout waterfall curtain descending onto Tier 0
+  const spoutVeil = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.56, 2, 4), waterfallMat);
+  spoutVeil.rotation.y = Math.PI / 2;
+  spoutVeil.position.set(endX + 1.18, castellumFloorY + 3.38, zCenter);
+  g.add(spoutVeil);
+
+  tiers.forEach((t, idx) => {
+    const wX = t.xMax - t.xMin;
+    const hY = t.topY - t.botY;
+    const cx = (t.xMin + t.xMax) * 0.5;
+    const stepBlock = new THREE.Mesh(
+      scaleBoxUVs(new THREE.BoxGeometry(wX, hY, t.widthZ), wX, hY, t.widthZ, 3.5),
+      mats.marble
+    );
+    stepBlock.position.set(cx, t.botY + hY * 0.5, zCenter);
+    stepBlock.castShadow = true;
+    stepBlock.receiveShadow = true;
+    g.add(stepBlock);
+
+    // Molded marble spillway coping cheeks framing north & south edges of water sheet
+    [-1, 1].forEach((side) => {
+      const cheek = new THREE.Mesh(
+        scaleBoxUVs(new THREE.BoxGeometry(wX + 0.06, 0.24, 0.22), wX, 0.24, 0.22, 3),
+        mats.polishedMarble
+      );
+      cheek.position.set(cx, t.topY + 0.1, zCenter + side * (t.widthZ * 0.5 - 0.08));
+      cheek.castShadow = true;
+      g.add(cheek);
+    });
+
+    // Horizontal water sheet across the marble step
+    const horizWater = new THREE.Mesh(
+      new THREE.PlaneGeometry(wX + 0.04, t.widthZ - 0.36, 4, 4),
+      waterfallMat
+    );
+    horizWater.rotation.x = -Math.PI / 2;
+    horizWater.position.set(cx + 0.02, t.topY + 0.025, zCenter);
+    g.add(horizWater);
+
+    // Vertical cascading water curtain falling over step lip to next tier / catch-basin
+    const nextY = idx < tiers.length - 1 ? tiers[idx + 1].topY + 0.02 : castellumFloorY + 0.85;
+    const fallH = Math.max(0.18, t.topY + 0.025 - nextY);
+    const fallVeil = new THREE.Mesh(
+      new THREE.PlaneGeometry(t.widthZ - 0.36, fallH + 0.04, 4, 4),
+      waterfallMat
+    );
+    fallVeil.rotation.y = Math.PI / 2;
+    fallVeil.position.set(t.xMax + 0.02, nextY + fallH * 0.5, zCenter);
+    g.add(fallVeil);
+  });
+
+  // Marble Settling Catch-Basin (x = -30.88 .. -29.94) & Finished Ashlar Conduit into MS 23 Nymphaeum
+  const basinBase = new THREE.Mesh(
+    scaleBoxUVs(new THREE.BoxGeometry(0.96, 0.55, 2.35), 0.96, 0.55, 2.35, 3.5),
+    mats.marble
+  );
+  basinBase.position.set(endX + 3.6, castellumFloorY + 0.225, zCenter);
+  basinBase.castShadow = true;
+  basinBase.receiveShadow = true;
+  g.add(basinBase);
+
+  [-0.98, 0.98].forEach((bz) => {
+    const basinWall = new THREE.Mesh(
+      scaleBoxUVs(new THREE.BoxGeometry(0.96, 0.65, 0.36), 0.96, 0.65, 0.36, 3.5),
+      mats.marble
+    );
+    basinWall.position.set(endX + 3.6, castellumFloorY + 0.72, zCenter + bz);
+    basinWall.castShadow = true;
+    basinWall.receiveShadow = true;
+    g.add(basinWall);
+  });
+
+  const catchWater = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 1.65, 4, 4), specusWaterMat);
+  catchWater.rotation.x = -Math.PI / 2;
+  catchWater.position.set(endX + 3.6, castellumFloorY + 0.86, zCenter);
+  g.add(catchWater);
+
+  // Finished Ashlar Stone Conduit bridging from Catch-Basin (x = -29.94) cleanly over Nymphaeum outer rim (x = -29.50, y = 13.35)
+  const conduitBed = new THREE.Mesh(
+    scaleBoxUVs(new THREE.BoxGeometry(0.94, 0.9, 1.56), 0.94, 0.9, 1.56, 3),
+    mats.weatheredLimestone
+  );
+  conduitBed.position.set(endX + 4.46, castellumFloorY + 0.38, zCenter);
+  conduitBed.castShadow = true;
+  conduitBed.receiveShadow = true;
+  g.add(conduitBed);
+
+  [-0.64, 0.64].forEach((cz) => {
+    const conduitWall = new THREE.Mesh(
+      scaleBoxUVs(new THREE.BoxGeometry(0.98, 0.32, 0.28), 0.98, 0.32, 0.28, 3),
+      mats.marble
+    );
+    conduitWall.position.set(endX + 4.48, castellumFloorY + 0.9, zCenter + cz);
+    conduitWall.castShadow = true;
+    conduitWall.receiveShadow = true;
+    g.add(conduitWall);
+  });
+
+  // Carved limestone bridge lintel cap over western half of conduit + open pouring stream into outer pool
+  const conduitCap = new THREE.Mesh(
+    scaleBoxUVs(new THREE.BoxGeometry(0.54, 0.18, 1.64), 0.54, 0.18, 1.64, 3),
+    mats.limestone
+  );
+  conduitCap.position.set(endX + 4.24, castellumFloorY + 1.08, zCenter);
+  conduitCap.castShadow = true;
+  conduitCap.receiveShadow = true;
+  g.add(conduitCap);
+
+  const conduitWater = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 1.0, 4, 2), specusWaterMat);
+  conduitWater.rotation.x = -Math.PI / 2;
+  conduitWater.position.set(endX + 4.49, castellumFloorY + 0.87, zCenter);
+  g.add(conduitWater);
+
+  // Final pouring cascade into MS 23 Tholos Nymphaeum outer pool (water level 13.20 = castellumFloorY + 0.67)
+  const poolInletFall = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.26, 2, 2), waterfallMat);
+  poolInletFall.rotation.y = Math.PI / 2;
+  poolInletFall.position.set(endX + 4.96, castellumFloorY + 0.76, zCenter);
+  g.add(poolInletFall);
+
+  registry.addBoxCollider(endX - 0.95, endX + 4.15, castellumFloorY - 0.3, castellumFloorY + 6.2, zCenter - 1.75, zCenter + 1.75);
+  registry.addBoxCollider(endX + 4.0, endX + 5.05, castellumFloorY - 0.3, castellumFloorY + 1.4, zCenter - 0.95, zCenter + 0.95);
 
   parent.add(g);
 }
@@ -679,15 +1173,15 @@ export function buildColonnadedStreet(scene: THREE.Scene, registry: WorldRegistr
   const mats = getMaterialLibrary();
 
   // =========================================================================
-  // 1. SÜTUNLU CADDE (Sacred Colonnaded Avenue: x = 76..152, z = 4.75..15.25)
+  // 1. SÜTUNLU CADDE (Sacred Colonnaded Avenue: x = 76..160, z = 4.75..15.25)
   // =========================================================================
   buildTerrainPavedRoad(group, {
     axis: 'x',
     sStart: 76,
-    sEnd: 152,
+    sEnd: 160,
     centerOrtho: 10,
     roadWidth: 10.5,
-    segments: 42,
+    segments: 48,
     mats,
     heightFn: (x) => getTerrainHeight(x, 10) + 0.04,
     slabSpacing: 1.9,
@@ -695,17 +1189,15 @@ export function buildColonnadedStreet(scene: THREE.Scene, registry: WorldRegistr
     curbHeight: 0.16,
   });
 
-  // Walkable surface covering carriageway (+0.05) and raised portico sidewalks (+0.19)
+  // Walkable surface covering the full carriageway + curbs smoothly from x = 76 to x = 160
+  // (Raised portico sidewalks along x = 76.4..101.6 and x = 108.4..146.6 register priority-3 walkables)
   registry.addWalkable({
     minX: 75.8,
-    maxX: 152.2,
-    minZ: 1.4,
-    maxZ: 18.6,
+    maxX: 160.2,
+    minZ: 4.35,
+    maxZ: 15.65,
     priority: 2,
-    getHeight: (x, z) => {
-      const base = getTerrainHeight(x, 10);
-      return z >= 4.75 && z <= 15.25 ? base + 0.05 : base + 0.19;
-    },
+    getHeight: (x) => getTerrainHeight(x, 10) + 0.05,
   });
 
   // Flanking Ionic Colonnades & Terracotta Portico Roofs (West & East of Triumphal Arch x=105)

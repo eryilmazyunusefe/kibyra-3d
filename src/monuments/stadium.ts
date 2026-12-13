@@ -474,15 +474,145 @@ function buildSeatingAndEasternVaults(
 
   // West Analemma Southern Wing Wall at z = -40 (where 21-tier West bank meets lower Sphendone)
   const westAnalemma = new THREE.Mesh(
-    new THREE.BoxGeometry(19.5, 12.6, 1.1),
+    new THREE.BoxGeometry(19.5, 15.0, 1.1),
     mats.weatheredLimestone
   );
-  westAnalemma.position.set(-42.0, 17.2, -39.6);
+  westAnalemma.position.set(-42.0, 16.0, -39.6);
   westAnalemma.castShadow = true;
   westAnalemma.receiveShadow = true;
   westAnalemma.matrixAutoUpdate = false;
   westAnalemma.updateMatrix();
   group.add(westAnalemma);
+
+  // NW & NE Analemma Retaining Walls at z = -194.5 closing off north ends against Propylon Towers
+  const nwAnalemmaShape = new THREE.Shape();
+  nwAnalemmaShape.moveTo(-52.2, 8.5);
+  nwAnalemmaShape.lineTo(-32.5, 8.5);
+  nwAnalemmaShape.lineTo(-32.5, 12.1);
+  nwAnalemmaShape.lineTo(-51.1, 23.6);
+  nwAnalemmaShape.lineTo(-51.1, 25.6);
+  nwAnalemmaShape.lineTo(-52.2, 25.6);
+  nwAnalemmaShape.closePath();
+  const nwAnalemmaGeo = new THREE.ExtrudeGeometry(nwAnalemmaShape, {
+    depth: 1.2,
+    bevelEnabled: false,
+  });
+  nwAnalemmaGeo.translate(0, 0, -0.6);
+  const nwAnalemma = new THREE.Mesh(nwAnalemmaGeo, mats.weatheredLimestone);
+  nwAnalemma.position.set(0, 0, -194.5);
+  nwAnalemma.castShadow = true;
+  nwAnalemma.receiveShadow = true;
+  nwAnalemma.matrixAutoUpdate = false;
+  nwAnalemma.updateMatrix();
+  group.add(nwAnalemma);
+  registry.addBoxCollider(-52.3, -32.4, 8.5, 25.8, -195.2, -193.8);
+
+  const neAnalemmaShape = new THREE.Shape();
+  neAnalemmaShape.moveTo(-7.5, 3.5);
+  neAnalemmaShape.lineTo(5.3, 3.5);
+  neAnalemmaShape.lineTo(5.3, 16.2);
+  neAnalemmaShape.lineTo(-0.2, 16.2);
+  neAnalemmaShape.lineTo(-7.5, 12.1);
+  neAnalemmaShape.closePath();
+  const neAnalemmaGeo = new THREE.ExtrudeGeometry(neAnalemmaShape, {
+    depth: 1.2,
+    bevelEnabled: false,
+  });
+  neAnalemmaGeo.translate(0, 0, -0.6);
+  const neAnalemma = new THREE.Mesh(neAnalemmaGeo, mats.weatheredLimestone);
+  neAnalemma.position.set(0, 0, -194.5);
+  neAnalemma.castShadow = true;
+  neAnalemma.receiveShadow = true;
+  neAnalemma.matrixAutoUpdate = false;
+  neAnalemma.updateMatrix();
+  group.add(neAnalemma);
+
+  const neParapetCap = new THREE.Mesh(
+    new THREE.BoxGeometry(5.8, 0.35, 1.35),
+    mats.marble
+  );
+  neParapetCap.position.set(2.55, 16.375, -194.5);
+  neParapetCap.castShadow = true;
+  neParapetCap.receiveShadow = true;
+  neParapetCap.matrixAutoUpdate = false;
+  neParapetCap.updateMatrix();
+  group.add(neParapetCap);
+  registry.addBoxCollider(-7.6, 5.4, 3.5, 16.7, -195.2, -193.8);
+
+  // Continuous sloped limestone substructures beneath West 21 tiers & East 8 tiers (preserving Carceres chambers)
+  const nonCarceresSpans: Array<[number, number]> = [
+    [-194.5, -187.2],
+    [-182.8, -49.2],
+    [-44.8, -40.0],
+  ];
+
+  const westSubParts: THREE.BufferGeometry[] = [];
+  const westMainShape = new THREE.Shape();
+  westMainShape.moveTo(-51.6, 8.5);
+  westMainShape.lineTo(-34.2, 8.5);
+  westMainShape.lineTo(-34.2, 11.55);
+  westMainShape.lineTo(-51.0, 22.2);
+  westMainShape.lineTo(-51.6, 23.5);
+  westMainShape.closePath();
+  const westMainGeo = new THREE.ExtrudeGeometry(westMainShape, { depth: 154.5, bevelEnabled: false });
+  westMainGeo.translate(0, 0, -194.5);
+  westSubParts.push(westMainGeo);
+
+  const westFrontShape = new THREE.Shape();
+  westFrontShape.moveTo(-34.2, 8.5);
+  westFrontShape.lineTo(-32.8, 8.5);
+  westFrontShape.lineTo(-32.8, 10.75);
+  westFrontShape.lineTo(-34.2, 11.55);
+  westFrontShape.closePath();
+  for (const [z0, z1] of nonCarceresSpans) {
+    const fg = new THREE.ExtrudeGeometry(westFrontShape, { depth: z1 - z0, bevelEnabled: false });
+    fg.translate(0, 0, z0);
+    westSubParts.push(fg);
+  }
+  const mergedWestSub = BufferGeometryUtils.mergeGeometries(westSubParts);
+  if (mergedWestSub) {
+    const westSubMesh = new THREE.Mesh(mergedWestSub, mats.weatheredLimestone);
+    westSubMesh.castShadow = true;
+    westSubMesh.receiveShadow = true;
+    westSubMesh.matrixAutoUpdate = false;
+    westSubMesh.updateMatrix();
+    group.add(westSubMesh);
+  }
+
+  const eastSubParts: THREE.BufferGeometry[] = [];
+  const eastMainShape = new THREE.Shape();
+  eastMainShape.moveTo(-5.8, 8.5);
+  eastMainShape.lineTo(1.0, 6.5);
+  eastMainShape.lineTo(1.0, 11.75);
+  eastMainShape.lineTo(5.0, 11.75);
+  eastMainShape.lineTo(5.0, 14.95);
+  eastMainShape.lineTo(-0.5, 14.8);
+  eastMainShape.lineTo(-5.8, 11.55);
+  eastMainShape.closePath();
+  const eastMainGeo = new THREE.ExtrudeGeometry(eastMainShape, { depth: 154.5, bevelEnabled: false });
+  eastMainGeo.translate(0, 0, -194.5);
+  eastSubParts.push(eastMainGeo);
+
+  const eastFrontShape = new THREE.Shape();
+  eastFrontShape.moveTo(-7.4, 8.5);
+  eastFrontShape.lineTo(-5.8, 8.5);
+  eastFrontShape.lineTo(-5.8, 11.55);
+  eastFrontShape.lineTo(-7.4, 10.75);
+  eastFrontShape.closePath();
+  for (const [z0, z1] of nonCarceresSpans) {
+    const fg = new THREE.ExtrudeGeometry(eastFrontShape, { depth: z1 - z0, bevelEnabled: false });
+    fg.translate(0, 0, z0);
+    eastSubParts.push(fg);
+  }
+  const mergedEastSub = BufferGeometryUtils.mergeGeometries(eastSubParts);
+  if (mergedEastSub) {
+    const eastSubMesh = new THREE.Mesh(mergedEastSub, mats.weatheredLimestone);
+    eastSubMesh.castShadow = true;
+    eastSubMesh.receiveShadow = true;
+    eastSubMesh.matrixAutoUpdate = false;
+    eastSubMesh.updateMatrix();
+    group.add(eastSubMesh);
+  }
 
   // East Upper Promenade Deck (x = -0.1 .. +5.2, y = 15.5) + Parapet
   const eastPromenade = new THREE.Mesh(
@@ -507,6 +637,41 @@ function buildSeatingAndEasternVaults(
   eastParapet.updateMatrix();
   group.add(eastParapet);
   registry.addBoxCollider(4.6, 5.5, 4.0, 17.5, -194, -40);
+
+  // SE Corner Bastion & Parapet Cap closing off the South end of East Promenade (z = -40)
+  const seBastion = new THREE.Mesh(
+    new THREE.BoxGeometry(5.65, 12.4, 1.3),
+    mats.weatheredLimestone
+  );
+  seBastion.position.set(2.525, 9.4, -39.85);
+  seBastion.castShadow = true;
+  seBastion.receiveShadow = true;
+  seBastion.matrixAutoUpdate = false;
+  seBastion.updateMatrix();
+  group.add(seBastion);
+
+  const seBastionParapet = new THREE.Mesh(
+    new THREE.BoxGeometry(5.65, 0.7, 0.9),
+    mats.limestone
+  );
+  seBastionParapet.position.set(2.525, 15.9, -39.65);
+  seBastionParapet.castShadow = true;
+  seBastionParapet.receiveShadow = true;
+  seBastionParapet.matrixAutoUpdate = false;
+  seBastionParapet.updateMatrix();
+  group.add(seBastionParapet);
+
+  const seBastionCap = new THREE.Mesh(
+    new THREE.BoxGeometry(5.95, 0.35, 1.15),
+    mats.marble
+  );
+  seBastionCap.position.set(2.575, 16.425, -39.675);
+  seBastionCap.castShadow = true;
+  seBastionCap.receiveShadow = true;
+  seBastionCap.matrixAutoUpdate = false;
+  seBastionCap.updateMatrix();
+  group.add(seBastionCap);
+  registry.addBoxCollider(-0.4, 5.5, 3.2, 17.0, -40.5, -39.1);
 
   // Monumental Eastern Vaulted Arched Retaining Wall (x = +4.6, dropping to y = 4.2 valley slope)
   const bayCount = 25;
@@ -689,6 +854,8 @@ function buildSphendone(
   const outerInst = new THREE.InstancedMesh(outerWallRef.geometry, mats.weatheredLimestone, activeOuter.length);
   const copingArcGeo = new THREE.BoxGeometry(bayWidth + 0.2, 0.45, 1.7);
   const copingArcInst = new THREE.InstancedMesh(copingArcGeo, mats.marble, activeOuter.length);
+  const sphVaultBackGeo = new THREE.BoxGeometry(bayWidth * 0.88, 1.0, 1.85);
+  const sphVaultBackInst = new THREE.InstancedMesh(sphVaultBackGeo, mats.darkStone, activeOuter.length);
 
   activeOuter.forEach((bIdx, idx) => {
     const theta = (bIdx + 0.5) * bayTheta;
@@ -708,16 +875,95 @@ function buildSphendone(
     dummy.updateMatrix();
     copingArcInst.setMatrixAt(idx, dummy.matrix);
 
+    // Dark recessed vault backing masonry behind Sphendone outer retaining arches (r = 18.8)
+    const bx = STADIUM_CX + Math.cos(theta) * 18.8;
+    const bz = Z_SPHENDONE + Math.sin(theta) * 18.8;
+    const backBottomY = Math.min(7.5, groundY - 0.4);
+    const backTopY = 15.2;
+    dummy.position.set(bx, (backBottomY + backTopY) * 0.5, bz);
+    dummy.rotation.set(0, yaw, 0);
+    dummy.scale.set(1, backTopY - backBottomY, 1);
+    dummy.updateMatrix();
+    sphVaultBackInst.setMatrixAt(idx, dummy.matrix);
+
     registry.addCenteredBoxCollider(wx, 13.0, wz, 2.2, 10.0, 2.2);
   });
 
-  [outerInst, copingArcInst].forEach((inst) => {
+  [outerInst, copingArcInst, sphVaultBackInst].forEach((inst) => {
     inst.castShadow = true;
     inst.receiveShadow = true;
     inst.instanceMatrix.needsUpdate = true;
     inst.computeBoundingSphere();
     group.add(inst);
   });
+
+  // Curved sloped limestone substructure beneath Sphendone tiers (r = 12.2..20.5)
+  const sphSubProfile = [
+    new THREE.Vector2(12.2, 8.5),
+    new THREE.Vector2(18.0, 8.5),
+    new THREE.Vector2(18.0, 14.8),
+    new THREE.Vector2(20.5, 14.8),
+    new THREE.Vector2(20.5, 16.8),
+    new THREE.Vector2(20.0, 16.4),
+    new THREE.Vector2(12.8, 10.8),
+    new THREE.Vector2(12.2, 10.4),
+    new THREE.Vector2(12.2, 8.5),
+  ];
+  const sphSubArcs: Array<{ phiStart: number; phiLen: number; segs: number }> = [
+    { phiStart: Math.PI / 3, phiLen: Math.PI / 6, segs: 12 }, // theta = 0 .. 4*dTheta
+    { phiStart: -Math.PI / 2, phiLen: (17 * Math.PI) / 24, segs: 36 }, // theta = 7*dTheta .. PI
+  ];
+  for (const arc of sphSubArcs) {
+    const geo = new THREE.LatheGeometry(sphSubProfile, arc.segs, arc.phiStart, arc.phiLen);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, mats.weatheredLimestone);
+    mesh.position.set(STADIUM_CX, 0, Z_SPHENDONE);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+    group.add(mesh);
+  }
+
+  // Radial cheek retaining walls sealing the SE corridor cut ends of the Sphendone substructure
+  const sphCheekShape = new THREE.Shape();
+  sphCheekShape.moveTo(12.2, 8.5);
+  sphCheekShape.lineTo(20.5, 8.5);
+  sphCheekShape.lineTo(20.5, 16.8);
+  sphCheekShape.lineTo(20.0, 16.4);
+  sphCheekShape.lineTo(12.8, 10.8);
+  sphCheekShape.lineTo(12.2, 10.4);
+  sphCheekShape.closePath();
+  const sphCheekGeo = new THREE.ExtrudeGeometry(sphCheekShape, { depth: 0.8, bevelEnabled: false });
+  sphCheekGeo.translate(0, 0, -0.4);
+  for (const cheekTheta of [4 * dTheta - 0.025, 7 * dTheta + 0.025]) {
+    const cheek = new THREE.Mesh(sphCheekGeo, mats.weatheredLimestone);
+    cheek.position.set(STADIUM_CX, 0, Z_SPHENDONE);
+    cheek.rotation.y = -cheekTheta;
+    cheek.castShadow = true;
+    cheek.receiveShadow = true;
+    cheek.matrixAutoUpdate = false;
+    cheek.updateMatrix();
+    group.add(cheek);
+  }
+
+  // Solid wing wall bridging outer bay i=1 (theta = 0.393) cleanly into SE Portal east pier (theta = 0.54)
+  const seWingProfile = [
+    new THREE.Vector2(18.6, 7.5),
+    new THREE.Vector2(20.9, 7.5),
+    new THREE.Vector2(20.9, 17.5),
+    new THREE.Vector2(18.6, 17.5),
+    new THREE.Vector2(18.6, 7.5),
+  ];
+  const seWingGeo = new THREE.LatheGeometry(seWingProfile, 6, Math.PI * 0.5 - 0.54, 0.16);
+  seWingGeo.computeVertexNormals();
+  const seWing = new THREE.Mesh(seWingGeo, mats.weatheredLimestone);
+  seWing.position.set(STADIUM_CX, 0, Z_SPHENDONE);
+  seWing.castShadow = true;
+  seWing.receiveShadow = true;
+  seWing.matrixAutoUpdate = false;
+  seWing.updateMatrix();
+  group.add(seWing);
 
   // Grand South-East Entrance Arch Portal straddling the SE opening (theta = 0.74, R = 19.0)
   const seTheta = 0.74;
@@ -750,12 +996,31 @@ function buildSphendone(
     );
   }
 
+  // Wide paved limestone connecting plaza (x = -5.5..+3.5, z = -29..-18) linking North Avenue Spur to SE stairs
+  const sePlazaGeo = new THREE.BoxGeometry(9.0, 1.6, 11.0, 4, 1, 12);
+  sePlazaGeo.translate(-1.0, 9.0, -23.5);
+  const sePlazaPos = sePlazaGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < sePlazaPos.count; i++) {
+    const vy = sePlazaPos.getY(i);
+    const vz = sePlazaPos.getZ(i);
+    sePlazaPos.setY(i, vy > 9.0 ? getTerrainHeight(-2, vz) + 0.03 : 8.0);
+  }
+  sePlazaGeo.computeVertexNormals();
+  sePlazaGeo.computeBoundingSphere();
+  const seConnectingPlaza = new THREE.Mesh(sePlazaGeo, mats.romanPaving);
+  seConnectingPlaza.receiveShadow = true;
+  seConnectingPlaza.castShadow = true;
+  seConnectingPlaza.matrixAutoUpdate = false;
+  seConnectingPlaza.updateMatrix();
+  group.add(seConnectingPlaza);
+  registry.addFlatWalkable(-5.5, 3.5, -29, -18, 9.84, 1);
+
   // South-East Entrance Steps connecting approach (x: -8..+4, z: -26..-18) cleanly through sePortal to track
   const stairStartX = STADIUM_CX + Math.cos(seTheta) * 30.0; // ~ +2.15
   const stairStartZ = Z_SPHENDONE + Math.sin(seTheta) * 30.0; // ~ -19.77
   const stairEndX = STADIUM_CX + Math.cos(seTheta) * 22.0; // ~ -3.75
   const stairEndZ = Z_SPHENDONE + Math.sin(seTheta) * 22.0; // ~ -25.17
-  const approachGroundY = Math.min(9.85, getTerrainHeight(stairStartX, stairStartZ) - 0.15);
+  const approachGroundY = Math.min(9.85, getTerrainHeight(stairStartX, stairStartZ) - 0.06);
   createTerracedStaircase(group, registry, {
     startX: stairStartX,
     startY: approachGroundY,
